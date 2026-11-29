@@ -601,7 +601,7 @@ document.addEventListener("click", async e => {
   if (d.del) { S.menu.items.splice(Number(d.del), 1); render(); return; }
   if (d.rm) { if (confirmRm(d.rm)) { audit("player.remove", `Removed player ${personName(d.rm)}`, { player: d.rm }); db.doc("club/roster").update({ players: { [d.rm]: { removed: true } } }); } return; }
   if (d.rmwaiter) { const w = waiters().find(x => x.id === d.rmwaiter); if (w && window.confirm(`Remove waiter ${w.name}?`)) { audit("waiter.remove", `Removed waiter ${w.name} (+${waPhone(w.phone)})`, { waiter: w.id }); db.doc("tiffin/settings").update({ waiters: { [w.id]: { removed: true } } }); } return; }
-  if (t.id === "sentYes" || t.id === "sentNo") { if (S.askSent) S.askSent(t.id === "sentYes"); return; }
+  if (t.id === "waiterSend" || t.id === "waiterCancel") { if (S.askWaiter) S.askWaiter(t.id === "waiterSend" ? $("#waiterPick").value : null); return; }
   if (t.id === "auditMore") { S.showAudit += 50; render(); return; }
   switch (t.id) {
     case "meBtn": case "pickMe": case "switchMe": pickMe(); break;
@@ -625,11 +625,14 @@ document.addEventListener("click", async e => {
       if (!isOpen()) { toast("Orders are closed for this day."); return; }
       const had = myOrder(), note = ($("#note") && $("#note").value.trim()) || "";
       if ($("#note")) $("#note").blur();
+      const wid = await askWaiter(); if (wid === null) return;
       S.dirty = false; S.note = note; keepDraft();
       if (!hasCurrent(had)) audit("order.add", `${personName(S.me)} ordered for ${nice(S.date)}: ${itemsText(it)}${note ? ` (${note})` : ""}`, { date: S.date, person: S.me, items: it, note });
       else audit("order.edit", `${personName(S.me)} changed the order for ${nice(S.date)}: ${itemsText(had.items)}${had.note ? ` (${had.note})` : ""} → ${itemsText(it)}${note ? ` (${note})` : ""}`, { date: S.date, person: S.me, before: { items: had.items, note: had.note || "" }, after: { items: it, note } });
-      await db.doc(`days/${S.date}/orders/${S.me}`).set({ person: S.me, items: it, lines: linesFor(it), note, at: Date.now(), ...keepOf(had) });
-      render(); toast(hasCurrent(had) ? "Order updated" : "Order placed"); break;
+      const doc = { person: S.me, items: it, lines: linesFor(it), note, at: Date.now(), ...keepOf(had) };
+      await db.doc(`days/${S.date}/orders/${S.me}`).set(doc);
+      S.orders = [...S.orders.filter(o => o.id !== S.me), { id: S.me, ...doc }]; // so the KOT includes it right away
+      await sendKot(waiters().find(w => w.id === wid) || null); render(); break;
     }
     case "cancel": if (!window.confirm("Cancel your " + (Object.keys((myOrder() || {}).sent || {}).length ? "new items" : "order") + " for " + nice(S.date) + "? Anything already sent to the cook stays.")) return; S.dirty = false; store.set("tiffin.draft", ""); { const had = myOrder(); if (had) audit("order.delete", `${personName(S.me)} cancelled the order for ${nice(S.date)}: ${itemsText(had.items)}`, { date: S.date, person: S.me, items: had.items, note: had.note || "", paid: !!had.paid }); } { const had = myOrder(); for (const g of curShares(had)) await dropShare(g); } S.dirty = false; S.draft = {}; S.note = "";
       { const had = myOrder(); if (had && Object.keys(had.sent || {}).length) await db.doc(`days/${S.date}/orders/${S.me}`).set({ ...docOf(had), items: {}, lines: {}, note: "" }); else await db.doc(`days/${S.date}/orders/${S.me}`).delete(); } render(); toast("Order cancelled"); break;
@@ -674,18 +677,22 @@ function saveMenu() {
   S.menu = null; toast("Menu saved"); render();
 }
 // "Order sent on WhatsApp?" with real Yes / No buttons. Resolves true or false.
-function askSent(k) {
+// "Send to which waiter?" popup. Resolves the waiter id ("" for someone else), or null when cancelled.
+function askWaiter() {
   return new Promise(res => {
-    S.askSent = yes => { S.askSent = null; $("#layer").innerHTML = ""; res(yes); };
-    $("#layer").innerHTML = `<div class="sheet" id="sentAsk"><div class="p" role="dialog" aria-modal="true" aria-labelledby="sat"><h2 id="sat">Order sent on WhatsApp?</h2>
-      <p class="note" style="margin:6px 0 16px">Yes locks KOT #${k}. Anything ordered after it goes in KOT #${k + 1}.</p>
-      <div class="grid2"><button class="btn" id="sentNo" type="button">No</button><button class="btn" id="sentYes" type="button" style="background:var(--green);color:var(--ivory);border-color:var(--green)">Yes</button></div></div></div>`;
+    const ws = waiters(), last = store.get("canteen.waiter") || "";
+    S.askWaiter = v => { S.askWaiter = null; $("#layer").innerHTML = ""; res(v); };
+    $("#layer").innerHTML = `<div class="sheet" id="waiterAsk"><div class="p" role="dialog" aria-modal="true" aria-labelledby="wat"><h2 id="wat">Send your order</h2>
+      <p class="note" style="margin:6px 0 14px">It goes to the waiter on WhatsApp as KOT #${kotNo()}.</p>
+      <label class="f">Waiter<select id="waiterPick">${ws.map(w => `<option value="${esc(w.id)}"${w.id === last ? " selected" : ""}>${esc(w.name)}</option>`).join("")}<option value=""${!ws.length || last === "" && store.get("canteen.waiter") !== null ? " selected" : ""}>Someone else (pick in WhatsApp)</option></select></label>
+      <div class="grid2" style="margin-top:16px"><button class="btn" id="waiterCancel" type="button">Cancel</button><button class="btn" id="waiterSend" type="button" style="background:var(--green);color:var(--ivory);border-color:var(--green)">Send</button></div></div></div>`;
   });
 }
-async function share() {
+// Sends every item not yet sent as the next KOT to waiter w (or via the share sheet), then locks it.
+async function sendKot(w) {
   if (!tally(0).n) return;
   if (!navigator.onLine) { toast("You're offline. Send the KOT when you're back online."); return; }
-  const w = pickedWaiter(), num = w && waPhone(w.phone);
+  const num = w && waPhone(w.phone);
   store.set("canteen.waiter", w ? w.id : "");
   const k = kotNo(), at = Date.now(), text = kotMessage(k, at), snap = kotSnap();
   let why; try { why = await claimKot(k, at); } catch (e) { console.error(e); toast("Couldn't reach the database. Try again."); return; }
@@ -695,13 +702,13 @@ async function share() {
     if (!window.open(url, "_blank")) location.href = url;
   } else {
     let shared = false;
-    try { if (navigator.share) { await navigator.share({ text }); shared = true; } } catch (e) { if (e.name === "AbortError") { releaseKot(); return; } }
+    try { if (navigator.share) { await navigator.share({ text }); shared = true; } } catch (e) { if (e.name === "AbortError") { releaseKot(); toast("Not sent. Your order is saved."); return; } }
     if (!shared) { try { await navigator.clipboard.writeText(text); toast("Copied. Paste it in WhatsApp."); } catch (e) { window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank"); } }
   }
-  if (!(await askSent(k))) { releaseKot(); toast(`KOT #${k} not sent. Nothing was locked.`); return; }
-  try { await markSent(k, at, snap, w ? w.name : ""); toast(`KOT #${k} sent${w ? ` to ${w.name}` : ""} and locked`); }
-  catch (e) { console.error(e); releaseKot(); toast(`Couldn't lock KOT #${k}. Check your connection, then tap Send again.`); }
+  try { await markSent(k, at, snap, w ? w.name : ""); toast(`KOT #${k} sent${w ? ` to ${w.name}` : ""}`); location.hash = "#orders"; }
+  catch (e) { console.error(e); releaseKot(); toast(`Couldn't lock KOT #${k}. Check your connection, then send it from Orders.`); }
 }
+const share = () => sendKot(pickedWaiter());
 document.addEventListener("click", e => { if (e.target.id === "sheet") $("#layer").innerHTML = ""; });
 
 function route() { const h = location.hash.slice(1); S.tab = ["order", "orders", "menu", "setup"].includes(h) ? h : "order"; if (S.tab !== "menu") S.menu = null; render(); }
