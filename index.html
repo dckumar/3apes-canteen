@@ -84,6 +84,8 @@ input[type=text],input[type=number],input[type=time],select{min-height:48px;padd
 .asme button{border:0;background:none;color:#7A5A1E;font:600 14px Inter,system-ui,sans-serif;text-decoration:underline;min-height:36px;padding:0 4px}
 .unplaced{background:#F6ECD8;color:#5A4214;border:1px solid #E3C27E;border-radius:12px;padding:10px 12px;font-size:14px;font-weight:600;margin-bottom:8px}
 .unplaced[hidden]{display:none}
+.wsel{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:#D9E4DC}
+.wsel select{color:var(--ink)}
 .cta{width:100%;min-height:54px;border:0;border-radius:16px;background:var(--green);color:var(--ivory);font-size:17px;font-weight:600;display:flex;align-items:center;justify-content:space-between;padding:0 20px}
 .cta.center{justify-content:center}
 .cta:disabled{background:#9FB2A7}
@@ -213,6 +215,10 @@ const money = n => cur() + Number(n || 0).toLocaleString("en-IN");
 // Until that list exists, fall back to the old Canteen-only list in tiffin/settings.
 const roster = () => (S.roster && S.roster.players) || (S.settings && S.settings.people) || {};
 const byName = (a, b) => String(a || "").localeCompare(String(b || ""), undefined, { sensitivity: "base" });
+// Waiters get the KOT on WhatsApp. Kept in tiffin/settings.waiters; removed ones are flagged, not deleted.
+const waiters = () => Object.entries((S.settings && S.settings.waiters) || {}).filter(([, w]) => w && !w.removed && w.name).map(([id, w]) => ({ id, ...w })).sort((a, b) => byName(a.name, b.name));
+const waPhone = ph => { let d = String(ph || "").replace(/\D/g, ""); if (d.length === 11 && d[0] === "0") d = d.slice(1); if (d.length === 10) d = "91" + d; return d; };
+const pickedWaiter = () => { const id = ($("#waiter") && $("#waiter").value) || ""; return waiters().find(w => w.id === id) || null; };
 const people = () => sorted(roster()).filter(p => !p.removed).sort((a, b) => byName(a.name, b.name));
 const byPerson = (a, b) => byName(personName(a.id), personName(b.id));
 const personName = id => (roster()[id] && roster()[id].name) || (S.settings && S.settings.people && S.settings.people[id] && S.settings.people[id].name) || "Someone";
@@ -305,7 +311,7 @@ async function claimKot(k, at) {
   });
 }
 const releaseKot = () => db.doc(dayPath()).update({ items: {}, sending: null });
-async function markSent(k, at, snap) {
+async function markSent(k, at, snap, to) {
   await db.tx(async t => {
     const day = (await t.get(dayPath())) || {};
     if (day.kots && day.kots[k]) throw new Error("already sent");
@@ -317,10 +323,10 @@ async function markSent(k, at, snap) {
       const lines = Object.fromEntries(Object.entries({ ...(d.lines || {}), ...linesFor(left) }).filter(([id]) => left[id]));
       t.set(`days/${S.date}/orders/${x.id}`, { ...d, items: left, lines, note: (d.note || "") === x.note ? "" : d.note || "", shared, sent: { ...(d.sent || {}), [k]: { items: x.items, lines: x.lines, note: x.note, at } } });
     }
-    t.update(dayPath(), { items: {}, sending: null, kots: { [k]: { at, by: S.me || "" } } });
+    t.update(dayPath(), { items: {}, sending: null, kots: { [k]: { at, by: S.me || "", ...(to ? { to } : {}) } } });
   });
   const c = {}; snap.forEach(x => Object.entries(x.items).forEach(([id, q]) => { c[id] = (c[id] || 0) + q; }));
-  audit("kot.send", `Sent KOT #${k} for ${nice(S.date)}: ${dishOrder(c).map(id => `${dishName(id)} × ${c[id]}`).join(", ") || "shared cups"}`, { date: S.date, kot: k, people: snap.map(x => x.id) });
+  audit("kot.send", `Sent KOT #${k}${to ? ` to ${to}` : ""} for ${nice(S.date)}: ${dishOrder(c).map(id => `${dishName(id)} × ${c[id]}`).join(", ") || "shared cups"}`, { date: S.date, kot: k, people: snap.map(x => x.id) });
 }
 async function reopenKot(k) {
   for (const o of S.orders) {
@@ -459,7 +465,7 @@ function renderOrders() {
       <span class="grow"><span style="font-weight:500">${esc(personName(o.id))}</span><small>${esc(dayText(o))}</small></span>
       <span class="right"><span class="chip ${o.paid ? "ok" : "due"}">${o.paid ? "Paid" : "Due"}</span></span></button>`).join("");
   const sentHtml = sent.map((n, i) => { const st = tally(n), info = S.day.kots[n];
-    return `<details class="kot"${i === 0 && !t.n ? " open" : ""}><summary><span><b>KOT #${n}</b> · sent ${esc(timeText(info.at))}${info.by ? ` by ${esc(personName(info.by))}` : ""}</span><span>${st.n} ${st.n === 1 ? "item" : "items"}</span></summary>
+    return `<details class="kot"${i === 0 && !t.n ? " open" : ""}><summary><span><b>KOT #${n}</b> · sent ${esc(timeText(info.at))}${info.by ? ` by ${esc(personName(info.by))}` : ""}${info.to ? ` to ${esc(info.to)}` : ""}</span><span>${st.n} ${st.n === 1 ? "item" : "items"}</span></summary>
       <div class="kotbody">${dishOrder(st.counts).map(id => `<div><b>${st.counts[id]} ×</b> ${esc(dishName(id))}${st.sc[id] ? ` <small>(${esc(st.sc[id].join(", "))})</small>` : ""}</div>`).join("")}
       <hr>${st.rows.map(r => `<div>${esc(personName(r.id))}: ${esc(r.text)}${r.note ? ` · “${esc(r.note)}”` : ""}</div>`).join("")}
       ${i === 0 ? `<button class="btn" data-reopen="${n}" type="button" style="margin-top:10px">Reopen KOT #${n}</button>` : ""}</div></details>`; }).join("");
@@ -467,6 +473,7 @@ function renderOrders() {
     <section class="dark"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="eyebrow">KOT #${k} · not sent yet</span><span style="font-size:13px;color:#BFD1C4">${isOpen() ? "Open" : "Closed"}</span></div>
       <div class="tiles">${tilesOf(t) || `<p style="margin:0;color:#D9E4DC">${sent.length ? "Nothing new since the last KOT." : "No orders yet."}</p>`}</div>
       <div class="sum"><span>${t.rows.length} ${t.rows.length === 1 ? "person" : "people"} · ${t.n} ${t.n === 1 ? "item" : "items"}</span></div>
+      ${waiters().length ? `<label class="wsel">Send to<select id="waiter">${waiters().map(w => `<option value="${esc(w.id)}"${w.id === store.get("canteen.waiter") ? " selected" : ""}>${esc(w.name)}</option>`).join("")}<option value=""${store.get("canteen.waiter") === "" ? " selected" : ""}>Someone else (pick in WhatsApp)</option></select></label>` : `<p style="margin:0;font-size:14px;color:#D9E4DC">Add waiters in <a href="#setup" style="color:#E3C27E">Setup</a> to send KOTs straight to them.</p>`}
       <button class="cta gold center" id="share" ${t.n ? "" : "disabled"}>Send KOT #${k} on WhatsApp</button></section>
     ${sent.length ? `<section class="sec"><div class="sechead"><h2>Sent to the cook</h2><span>${sent.length} ${sent.length === 1 ? "KOT" : "KOTs"}</span></div>${sentHtml}</section>` : ""}
     <section class="sec"><div class="sechead"><h2>Who ordered today</h2><span>${S.orders.filter(o => !o.paid).length} not paid yet</span></div>
@@ -493,6 +500,9 @@ function renderSetup() {
   $("#view").innerHTML = `<h1>Setup</h1>
     <section class="sec"><h2>People</h2><p class="note" style="margin:4px 0 10px">One list for the whole club, shared with Shuttle Split.</p><div class="card">${people().map(p => `<div class="row"><span class="av">${esc(p.name.charAt(0).toUpperCase())}</span><span class="grow"><span style="font-weight:500">${esc(p.name)}${p.id === S.me ? " (you)" : ""}</span></span><button class="x" data-rm="${p.id}" aria-label="Remove ${esc(p.name)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("") || `<p class="note" style="padding:14px 16px">No one yet.</p>`}</div>
       <div style="display:flex;gap:10px"><input type="text" id="newName" placeholder="Add a name" maxlength="30" aria-label="New person's name"><button class="btn green" id="addPerson" type="button">Add</button></div></section>
+    <section class="sec"><h2>Waiters</h2><p class="note" style="margin:4px 0 10px">KOTs go to the waiter you pick on the Orders tab. Adding a name that's already here updates the number.</p>
+      ${waiters().length ? `<div class="card">${waiters().map(w => `<div class="row"><span class="av">${esc(w.name.charAt(0).toUpperCase())}</span><span class="grow"><span style="font-weight:500">${esc(w.name)}</span><small>+${esc(waPhone(w.phone))}</small></span><button class="x" data-rmwaiter="${esc(w.id)}" aria-label="Remove ${esc(w.name)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("")}</div>` : `<div class="empty">No waiters yet.</div>`}
+      <div style="display:flex;flex-direction:column;gap:10px"><input type="text" id="wName" placeholder="Waiter's name" maxlength="30" aria-label="Waiter's name"><div style="display:flex;gap:10px"><input type="tel" id="wPhone" placeholder="WhatsApp number" maxlength="16" inputmode="tel" aria-label="Waiter's WhatsApp number" style="min-height:48px;padding:0 14px;border-radius:12px;border:1px solid #D9D2C1;background:var(--card);font-size:16px;width:100%"><button class="btn green" id="addWaiter" type="button">Add</button></div></div></section>
     <section class="sec"><h2>History</h2><p class="note" style="margin:4px 0 10px">Every change made in the club's apps, newest first. Nothing here can be edited or deleted.</p>
       <label class="f">Who is using this phone?<select id="who"><option value="">Not set</option>${people().map(p => `<option value="${esc(p.id)}"${p.id === S.me ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
       ${historyHtml()}</section>
@@ -533,6 +543,8 @@ document.addEventListener("click", async e => {
   if (d.paid) { const o = S.orders.find(x => x.id === d.paid); audit(o.paid ? "order.unpaid" : "order.paid", `Marked ${personName(o.id)} ${o.paid ? "not paid" : "paid"} for ${nice(S.date)}`, { date: S.date, person: o.id, amount: orderTotal(o), paid: !o.paid }); db.doc(`days/${S.date}/orders/${o.id}`).update({ paid: !o.paid }); return; }
   if (d.del) { S.menu.items.splice(Number(d.del), 1); render(); return; }
   if (d.rm) { if (confirmRm(d.rm)) { audit("player.remove", `Removed player ${personName(d.rm)}`, { player: d.rm }); db.doc("club/roster").update({ players: { [d.rm]: { removed: true } } }); } return; }
+  if (d.rmwaiter) { const w = waiters().find(x => x.id === d.rmwaiter); if (w && window.confirm(`Remove waiter ${w.name}?`)) { audit("waiter.remove", `Removed waiter ${w.name} (+${waPhone(w.phone)})`, { waiter: w.id }); db.doc("tiffin/settings").update({ waiters: { [w.id]: { removed: true } } }); } return; }
+  if (t.id === "sentYes" || t.id === "sentNo") { if (S.askSent) S.askSent(t.id === "sentYes"); return; }
   if (t.id === "auditMore") { S.showAudit += 50; render(); return; }
   switch (t.id) {
     case "meBtn": case "pickMe": case "switchMe": pickMe(); break;
@@ -568,6 +580,16 @@ document.addEventListener("click", async e => {
     case "toggleClose": audit(isOpen() ? "day.close" : "day.reopen", `${isOpen() ? "Closed" : "Reopened"} orders for ${nice(S.date)}`, { date: S.date }); db.doc(`days/${S.date}`).update({ items: {}, closed: isOpen() }); break;
     case "addDish": S.menu.items.push({ id: uid(), name: "", desc: "", price: "" }); render(); break;
     case "saveMenu": saveMenu(); break;
+    case "addWaiter": {
+      const n = $("#wName").value.trim(), ph = waPhone($("#wPhone").value);
+      if (!n) { toast("Type the waiter's name."); return; }
+      if (ph.length < 11) { toast("Type their WhatsApp number, like 98450 12345."); return; }
+      const same = waiters().find(w => w.name.trim().toLowerCase() === n.toLowerCase()), id = same ? same.id : uid();
+      if (same) audit("waiter.edit", `Changed waiter ${same.name}'s number +${waPhone(same.phone)} → +${ph}`, { waiter: id });
+      else audit("waiter.add", `Added waiter ${n} (+${ph})`, { waiter: id });
+      db.doc("tiffin/settings").update({ waiters: { [id]: { name: same ? same.name : n, phone: ph, removed: false } } });
+      $("#wName").value = ""; $("#wPhone").value = ""; document.activeElement.blur(); toast(same ? `Updated ${n}` : `Added ${n}`); break;
+    }
     case "addPerson": { const n = $("#newName").value.trim(); if (!n) return; $("#newName").value = ""; $("#newName").blur(); addPlayer(uid(), n); toast(`Added ${n}`); break; }
     case "saveSetup": { const upi = $("#upi").value.trim();
       if (upi !== (S.settings.upi || "")) audit("settings.edit", `Changed organiser's UPI ID ${S.settings.upi || "none"} → ${upi || "none"}`, { before: S.settings.upi || "", after: upi });
@@ -576,6 +598,7 @@ document.addEventListener("click", async e => {
 });
 function confirmRm(id) { return window.confirm(`Remove ${personName(id)}? Their past orders stay.`); }
 document.addEventListener("change", e => { if (e.target.dataset && e.target.dataset.snap) { const f = e.target.files && e.target.files[0]; savePhoto(e.target.dataset.snap, f); e.target.value = ""; } });
+document.addEventListener("change", e => { if (e.target.id === "waiter") store.set("canteen.waiter", e.target.value); });
 document.addEventListener("change", e => { if (e.target.id === "who") { e.target.blur(); if (e.target.value) setMe(e.target.value); else { S.me = null; store.set("tiffin.me", ""); render(); } } });
 document.addEventListener("input", e => {
   const el = e.target;
@@ -593,20 +616,34 @@ function saveMenu() {
   document.activeElement && document.activeElement.blur && document.activeElement.blur();
   S.menu = null; toast("Menu saved"); render();
 }
+// "Order sent on WhatsApp?" with real Yes / No buttons. Resolves true or false.
+function askSent(k) {
+  return new Promise(res => {
+    S.askSent = yes => { S.askSent = null; $("#layer").innerHTML = ""; res(yes); };
+    $("#layer").innerHTML = `<div class="sheet" id="sentAsk"><div class="p" role="dialog" aria-modal="true" aria-labelledby="sat"><h2 id="sat">Order sent on WhatsApp?</h2>
+      <p class="note" style="margin:6px 0 16px">Yes locks KOT #${k}. Anything ordered after it goes in KOT #${k + 1}.</p>
+      <div class="grid2"><button class="btn" id="sentNo" type="button">No</button><button class="btn" id="sentYes" type="button" style="background:var(--green);color:var(--ivory);border-color:var(--green)">Yes</button></div></div></div>`;
+  });
+}
 async function share() {
   if (!tally(0).n) return;
   if (!navigator.onLine) { toast("You're offline. Send the KOT when you're back online."); return; }
+  const w = pickedWaiter(), num = w && waPhone(w.phone);
+  store.set("canteen.waiter", w ? w.id : "");
   const k = kotNo(), at = Date.now(), text = kotMessage(k, at), snap = kotSnap();
   let why; try { why = await claimKot(k, at); } catch (e) { console.error(e); toast("Couldn't reach the database. Try again."); return; }
   if (why) { toast(why); return; }
-  let shared = false;
-  try { if (navigator.share) { await navigator.share({ text }); shared = true; } } catch (e) { if (e.name === "AbortError") { releaseKot(); return; } }
-  if (!shared) { try { await navigator.clipboard.writeText(text); toast("Copied. Paste it in WhatsApp."); } catch (e) { window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank"); } }
-  setTimeout(async () => {
-    if (!window.confirm(`Did you send KOT #${k} to the cook?\n\nYes locks what was in the message. Anything ordered after it goes in KOT #${k + 1}.`)) { releaseKot(); return; }
-    try { await markSent(k, at, snap); toast(`KOT #${k} sent and locked`); }
-    catch (e) { console.error(e); releaseKot(); toast(`Couldn't lock KOT #${k}. Check your connection, then tap Send again.`); }
-  }, 300);
+  if (num) {
+    const url = `https://wa.me/${num}?text=${encodeURIComponent(text)}`;
+    if (!window.open(url, "_blank")) location.href = url;
+  } else {
+    let shared = false;
+    try { if (navigator.share) { await navigator.share({ text }); shared = true; } } catch (e) { if (e.name === "AbortError") { releaseKot(); return; } }
+    if (!shared) { try { await navigator.clipboard.writeText(text); toast("Copied. Paste it in WhatsApp."); } catch (e) { window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank"); } }
+  }
+  if (!(await askSent(k))) { releaseKot(); toast(`KOT #${k} not sent. Nothing was locked.`); return; }
+  try { await markSent(k, at, snap, w ? w.name : ""); toast(`KOT #${k} sent${w ? ` to ${w.name}` : ""} and locked`); }
+  catch (e) { console.error(e); releaseKot(); toast(`Couldn't lock KOT #${k}. Check your connection, then tap Send again.`); }
 }
 document.addEventListener("click", e => { if (e.target.id === "sheet") $("#layer").innerHTML = ""; });
 
