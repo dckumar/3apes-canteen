@@ -494,7 +494,7 @@ function renderOrder() {
   const v = $("#view"), act = $("#action");
   if (S.day === undefined) { v.innerHTML = hero("Loading…") + dayChips(); act.innerHTML = ""; return; }
   if (!items().length) {
-    v.innerHTML = hero("No menu yet") + dayChips() + `<div class="empty">The menu is empty.<br><br><a class="btn green" href="#menu">Add dishes</a></div>`;
+    v.innerHTML = hero("No menu yet") + dayChips() + `<div class="empty">The menu is empty.<br><br>The admin adds dishes in <a href="https://3apes.club/admin/">Admin</a>.</div>`;
     act.innerHTML = ""; return;
   }
   const open = isOpen(), mine = myOrder();
@@ -525,7 +525,7 @@ function renderOrders() {
   const v = $("#view"), act = $("#action");
   act.innerHTML = "";
   if (S.day === undefined) { v.innerHTML = dayChips(); return; }
-  if (!items().length && !S.orders.length) { v.innerHTML = `<h1>Orders</h1>` + dayChips() + `<div class="empty">The menu is empty.<br><br><a class="btn green" href="#menu">Add dishes</a></div>`; return; }
+  if (!items().length && !S.orders.length) { v.innerHTML = `<h1>Orders</h1>` + dayChips() + `<div class="empty">The menu is empty. The admin adds dishes in <a href="https://3apes.club/admin/">Admin</a>.</div>`; return; }
   const k = kotNo(), t = tally(0), sent = sentNos().slice().reverse();
   const tilesOf = tt => dishOrder(tt.counts).map(id => `<div class="tile"><b>${tt.counts[id]}</b><span>${esc(dishName(id))}</span>${tt.sc[id] ? `<small style="color:#BFD1C4">${esc(tt.sc[id].join(" · "))}</small>` : ""}</div>`).join("");
   const rows = S.orders.slice().sort(byPerson).map(o => `<button class="row" data-paid="${esc(o.id)}" aria-label="${esc(personName(o.id))}, ${o.paid ? "paid. Tap to mark not paid" : "not paid. Tap to mark paid"}">
@@ -546,31 +546,22 @@ function renderOrders() {
     ${sent.length ? `<section class="sec"><div class="sechead"><h2>Sent to the cook</h2><span>${sent.length} ${sent.length === 1 ? "KOT" : "KOTs"}</span></div>${sentHtml}</section>` : ""}
     <section class="sec"><div class="sechead"><h2>Who ordered today</h2><span>${S.orders.filter(o => !o.paid).length} not paid yet</span></div>
       ${S.orders.length ? `<div class="card">${rows}</div><p class="note" style="padding:0 4px">Tap a name to mark them paid. Paid covers the whole day.</p>` : `<div class="empty">Nobody has ordered yet.</div>`}</section>
-    <section class="sec grid2"><a class="btn" href="#menu">Edit menu</a><button class="btn green" id="toggleClose">${isOpen() ? "Close orders now" : "Reopen orders"}</button></section>`;
+    <section class="sec"><button class="btn green" id="toggleClose" style="width:100%">${isOpen() ? "Close orders now" : "Reopen orders"}</button></section>`;
 }
 
 function renderMenu() {
-  const v = $("#view");
-  if (!S.menu) S.menu = { items: usualMenu() };
-  const m = S.menu;
-  v.innerHTML = `<h1>Menu</h1><p class="note" style="margin:-4px 0 14px">The same menu every day. Add, change or remove dishes any time.</p>
-    <div class="list">
-      ${m.items.map((it, i) => `<div class="edit"><div style="display:flex;gap:10px;align-items:flex-end">${menuItem(it.id) ? dishPic(it, i, true) : ""}<label class="f" style="flex:1">Dish<input type="text" data-i="${i}" data-k="name" value="${esc(it.name)}" placeholder="Dish name"></label><button class="x" data-del="${i}" aria-label="Remove ${esc(it.name || "dish")}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg></button></div>
-        </div>`).join("")}
-      <button class="btn" id="addDish" type="button">+ Add a dish</button>
-      <p class="note">Everyone can see and change the menu.</p>
-    </div>`;
-  $("#action").innerHTML = `<button class="cta center" id="saveMenu">Save menu</button>`;
+  $("#view").innerHTML = `<h1>Menu</h1><p class="note" style="margin:-4px 0 14px">The same menu every day. The admin changes dishes and photos in <a href="https://3apes.club/admin/">Admin</a>.</p>
+    <div class="list">${items().map((it, i) => `<div class="item">${dishPic(it, i, false)}<div class="info"><span class="name">${esc(it.name)}</span></div></div>`).join("") || `<div class="empty">No dishes yet.</div>`}</div>`;
+  $("#action").innerHTML = "";
 }
 
 function renderSetup() {
   const s = S.settings;
   $("#view").innerHTML = `<h1>Setup</h1>
-    <section class="sec"><h2>People</h2><p class="note" style="margin:4px 0 10px">One list for the whole club, shared with Shuttle Split.</p><div class="card">${people().map(p => `<div class="row"><span class="av">${esc(p.name.charAt(0).toUpperCase())}</span><span class="grow"><span style="font-weight:500">${esc(p.name)}${p.id === S.me ? " (you)" : ""}</span></span><button class="x" data-rm="${p.id}" aria-label="Remove ${esc(p.name)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("") || `<p class="note" style="padding:14px 16px">No one yet.</p>`}</div>
-      <div style="display:flex;gap:10px"><input type="text" id="newName" placeholder="Add a name" maxlength="30" aria-label="New person's name"><button class="btn green" id="addPerson" type="button">Add</button></div></section>
-    <section class="sec"><h2>Waiters</h2><p class="note" style="margin:4px 0 10px">KOTs go to the waiter you pick on the Orders tab. Adding a name that's already here updates the number.</p>
-      ${waiters().length ? `<div class="card">${waiters().map(w => `<div class="row"><span class="av">${esc(w.name.charAt(0).toUpperCase())}</span><span class="grow"><span style="font-weight:500">${esc(w.name)}</span><small>+${esc(waPhone(w.phone))}</small></span><button class="x" data-rmwaiter="${esc(w.id)}" aria-label="Remove ${esc(w.name)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("")}</div>` : `<div class="empty">No waiters yet.</div>`}
-      <div style="display:flex;flex-direction:column;gap:10px"><input type="text" id="wName" placeholder="Waiter's name" maxlength="30" aria-label="Waiter's name"><div style="display:flex;gap:10px"><input type="tel" id="wPhone" placeholder="WhatsApp number" maxlength="16" inputmode="tel" aria-label="Waiter's WhatsApp number" style="min-height:48px;padding:0 14px;border-radius:12px;border:1px solid #D9D2C1;background:var(--card);font-size:16px;width:100%"><button class="btn green" id="addWaiter" type="button">Add</button></div></div></section>
+    <section class="sec"><h2>People</h2><p class="note" style="margin:4px 0 10px">One list for the whole club, shared with Shuttle Split. Names are added and removed in <a href="https://3apes.club/admin/">Admin</a>.</p><div class="card">${people().map(p => `<div class="row"><span class="av">${esc(p.name.charAt(0).toUpperCase())}</span><span class="grow"><span style="font-weight:500">${esc(p.name)}${p.id === S.me ? " (you)" : ""}</span></span></div>`).join("") || `<p class="note" style="padding:14px 16px">No one yet.</p>`}</div>
+</section>
+    <section class="sec"><h2>Waiters</h2><p class="note" style="margin:4px 0 10px">KOTs go to the waiter you pick on the Orders tab. Waiters are added and changed in <a href="https://3apes.club/admin/">Admin</a>.</p>
+      ${waiters().length ? `<div class="card">${waiters().map(w => `<div class="row"><span class="av">${esc(w.name.charAt(0).toUpperCase())}</span><span class="grow"><span style="font-weight:500">${esc(w.name)}</span><small>+${esc(waPhone(w.phone))}</small></span></div>`).join("")}</div>` : `<div class="empty">No waiters yet.</div>`}</section>
     <section class="sec"><h2>History</h2><p class="note" style="margin:4px 0 10px">Every change made in the club's apps, newest first. Nothing here can be edited or deleted.</p>
       <label class="f">Who is using this phone?<select id="who"><option value="">Not set</option>${people().map(p => `<option value="${esc(p.id)}"${p.id === S.me ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
       ${historyHtml()}</section>
@@ -588,7 +579,7 @@ function historyHtml() {
 
 // ---------- name picker ----------
 function pickMe() {
-  APES_ME.ask(people(), setMe, { current: S.me, canClose: !!S.me, onAdd: n => { const id = uid(); addPlayer(id, n); return id; } });
+  APES_ME.ask(people(), setMe, { current: S.me, canClose: !!S.me, note: "Not listed? Ask the admin to add you." });
 }
 // Picked in another 3apes.club app while this one was in the background? Follow it.
 document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible") return; const c = APES_ME.get(); if (c && c !== S.me && roster()[c] && !roster()[c].removed) setMe(c); });
