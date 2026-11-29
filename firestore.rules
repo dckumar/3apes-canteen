@@ -3,7 +3,8 @@ rules_version = '2';
 // Setup (players, waiters, menu, photos, box price, currency) can only be changed by the admin login.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isAdmin() { return request.auth != null && request.auth.token.email == 'admin@3apes.club'; }
+    // The admin login: the account made in Firebase Authentication (by its user ID), or admin@3apes.club if one is ever made.
+    function isAdmin() { return request.auth != null && (request.auth.uid == 'tW5ulAmhJSXZt63CGYc5S1B2z8n2' || request.auth.token.email == 'admin@3apes.club'); }
     // Shuttle Split (shuttle.3apes.club)
     match /splitter/{id} { allow read: if true;
       allow write: if id == "current" && (isAdmin() || (resource != null && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['cur', 'players', 'boxCost']))); }
