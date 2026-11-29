@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tiffin · 3apes.club</title>
+<meta name="description" content="Order the group's lunch boxes before the cut-off.">
+<meta name="theme-color" content="#1F4D3A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tiffin">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{--green:#1F4D3A;--green2:#24573F;--line2:#3D6E57;--ivory:#F7F4EC;--gold:#E3B04B;--sand:#F6ECD8;--brown:#7A5A1E;--brown2:#5A4214;--ink:#1C2420;--muted:#5E6B63;--line:#E5E0D3;--card:#fff;--soft:#F0ECE1;--due-bg:#FBEBD3;--due:#7A4A0E;--ok-bg:#E9F0EA}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ivory);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,sans-serif}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.wrap{max-width:560px;margin:0 auto;padding:0 16px calc(180px + env(safe-area-inset-bottom))}
+.serif{font-family:Fraunces,Georgia,serif}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 0 4px}
+.back{display:flex;align-items:center;gap:2px;min-height:44px;text-decoration:none;color:var(--ink)}
+.back small{display:block;font-size:12px;color:var(--muted);letter-spacing:.4px;line-height:1.2}
+.back b{font:600 20px/1.2 Fraunces,Georgia,serif}
+.me{min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:600}
+#sync{font-size:13px;color:var(--brown2);min-height:0}
+#sync:empty{display:none}
+.demo{margin:8px 0 0;padding:10px 14px;border-radius:12px;background:var(--due-bg);color:var(--due);font-size:14px}
+h1{margin:6px 0 8px;font:500 28px/1.15 Fraunces,Georgia,serif}
+h2{margin:0;font:500 22px/1.25 Fraunces,Georgia,serif}
+.hero{margin-top:8px;border-radius:22px;background:var(--sand);display:flex;align-items:center;overflow:hidden}
+.hero .t{flex:1;padding:20px 0 20px 20px}
+.eyebrow{font-size:12px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;color:var(--brown)}
+.when{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--brown2)}
+.days{display:flex;gap:8px;overflow-x:auto;margin:16px -16px 0;padding:0 16px 4px;scrollbar-width:none}
+.days::-webkit-scrollbar{display:none}
+.day{flex:none;min-width:58px;min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2}
+.day small{font-size:12px;color:var(--muted)}
+.day.on{background:var(--ink);border-color:var(--ink);color:var(--ivory)}
+.day.on small{color:#C9CFCB}
+.day .dot{width:5px;height:5px;border-radius:3px;background:var(--gold);margin-top:2px}
+.list{display:flex;flex-direction:column;gap:12px;margin-top:20px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;gap:14px;align-items:center}
+.item svg{flex:none;border-radius:14px}
+.item .info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.item .name{font-size:16px;font-weight:600}
+.item .desc{font-size:13px;color:var(--muted);line-height:1.45}
+.item .foot{display:flex;align-items:center;justify-content:space-between;margin-top:4px}
+.price{font-weight:600;color:var(--brown2)}
+.step{display:flex;align-items:center;background:var(--ivory);border-radius:12px}
+.step button{width:44px;height:44px;border:0;background:transparent;font-size:20px;font-weight:600}
+.step button:disabled{opacity:.35;cursor:default}
+.step span{min-width:18px;text-align:center;font-weight:600}
+label.f{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:500}
+input[type=text],input[type=number],input[type=time]{min-height:48px;padding:0 14px;border-radius:12px;border:1px solid #D9D2C1;background:var(--card);font-size:16px;width:100%}
+.note{font-size:13px;color:var(--muted);margin:0}
+.empty{margin-top:20px;padding:28px 20px;text-align:center;background:var(--card);border:1px dashed #D9D2C1;border-radius:18px;color:var(--muted)}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:rgba(247,244,236,.96);border-top:1px solid var(--line);backdrop-filter:blur(8px)}
+.bar .in{max-width:560px;margin:0 auto}
+.cta{width:100%;min-height:54px;border:0;border-radius:16px;background:var(--green);color:var(--ivory);font-size:17px;font-weight:600;display:flex;align-items:center;justify-content:space-between;padding:0 20px}
+.cta.center{justify-content:center}
+.cta:disabled{background:#9FB2A7}
+.cta.gold{background:var(--gold);color:var(--ink)}
+.btn{min-height:48px;padding:0 16px;border-radius:14px;border:1px solid #D9D2C1;background:var(--card);font-weight:600;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--ink)}
+.btn.green{border-color:var(--green);color:var(--green)}
+.btn.danger{color:#9B2C1F;border-color:#E8C9C2}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);max-width:560px;margin:8px auto 0}
+.tabs a{min-height:50px;text-decoration:none;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:500}
+.tabs a.on{color:var(--green);font-weight:600}
+.dark{margin-top:8px;padding:20px;border-radius:22px;background:var(--green);color:var(--ivory);display:flex;flex-direction:column;gap:14px}
+.dark .eyebrow{color:#E3C27E}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:var(--green2);border-radius:14px;padding:12px 14px}
+.tile b{display:block;font:500 30px/1.1 Fraunces,Georgia,serif}
+.tile span{font-size:14px;color:#D9E4DC}
+.sum{display:flex;justify-content:space-between;border-top:1px solid var(--line2);padding-top:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--soft);width:100%;text-align:left;background:transparent;border-left:0;border-right:0;border-top:0}
+.row:last-child{border-bottom:0}
+.av{flex:none;width:40px;height:40px;border-radius:20px;background:var(--sand);color:var(--brown2);font-weight:600;display:flex;align-items:center;justify-content:center}
+.grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.grow small{font-size:13px;color:var(--muted)}
+.chip{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px}
+.chip.due{background:var(--due-bg);color:var(--due)}
+.chip.ok{background:var(--ok-bg);color:var(--green)}
+.right{display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.sec{margin-top:28px;display:flex;flex-direction:column;gap:12px}
+.sechead{display:flex;justify-content:space-between;align-items:baseline;padding:0 4px}
+.sechead span{font-size:14px;color:var(--muted)}
+.edit{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;display:grid;gap:10px}
+.edit .two{display:grid;grid-template-columns:1fr 110px;gap:10px}
+.x{width:44px;height:44px;border:0;background:transparent;color:#9B2C1F;border-radius:12px;flex:none}
+.sheet{position:fixed;inset:0;background:rgba(28,36,32,.45);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sheet .p{width:100%;max-width:560px;background:var(--ivory);border-radius:22px 22px 0 0;padding:22px 16px calc(22px + env(safe-area-inset-bottom));max-height:85vh;overflow:auto}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.pick button{min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--ivory);padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;max-width:90vw}
+.pay{margin-top:14px;padding:14px 16px;border-radius:16px;background:var(--ok-bg);color:var(--green);display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:15px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="back" href="https://3apes.club" aria-label="Back to 3apes.club">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      <span><small>3apes.club</small><b>Tiffin</b></span>
+    </a>
+    <button class="me" id="meBtn" type="button"></button>
+  </header>
+  <div id="sync" role="status"></div>
+  <div id="demo"></div>
+  <main id="view"></main>
+</div>
+<div class="bar"><div class="in"><div id="action"></div>
+  <nav class="tabs" aria-label="Tiffin sections">
+    <a href="#order" data-tab="order"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 10h14l-1 9H6z"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/></svg>Order</a>
+    <a href="#orders" data-tab="orders"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Orders</a>
+    <a href="#menu" data-tab="menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Menu</a>
+    <a href="#setup" data-tab="setup"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>Setup</a>
+  </nav>
+</div></div>
+<div id="layer"></div>
+
+<script type="module">
+import { openDb, setStatus } from "./db.js";
+
+// ---------- helpers ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const uid = () => Math.random().toString(36).slice(2, 10);
+const pad = n => String(n).padStart(2, "0");
+const keyOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dateOf = k => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
+const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], WDL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const nice = k => { const d = dateOf(k); return `${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`; };
+const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+const sorted = obj => Object.entries(obj || {}).map(([id, v]) => ({ id, ...v })).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+function toast(t) { const el = document.createElement("div"); el.className = "toast"; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 2200); }
+function t12(hm) { if (!hm) return ""; let [h, m] = hm.split(":").map(Number); const ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12; return `${h}:${pad(m)} ${ap}`; }
+const TINTS = [["#F6ECD8", "#E3B04B", "#4E8A5E"], ["#EEF0E4", "#D9A441", "#7A5A1E"], ["#EEF2F0", "#F3EEDF", "#C0392B"], ["#FBEBD3", "#E07B39", "#FFFFFF"], ["#E9F0EA", "#8DB580", "#1F4D3A"]];
+const bowl = i => { const [bg, food, dot] = TINTS[i % TINTS.length]; return `<svg width="72" height="72" viewBox="0 0 84 84" aria-hidden="true" style="background:${bg}"><ellipse cx="42" cy="50" rx="30" ry="12" fill="#fff" stroke="#7A5A1E" stroke-width="2"/><path d="M12 46c2 16 58 16 60 0" fill="#fff" stroke="#7A5A1E" stroke-width="2"/><ellipse cx="42" cy="46" rx="24" ry="8" fill="${food}"/><circle cx="34" cy="44" r="3" fill="${dot}"/><circle cx="46" cy="47" r="2.5" fill="${dot}"/><circle cx="52" cy="43" r="2" fill="${dot}"/></svg>`; };
+
+// ---------- demo data (only used before the database is connected) ----------
+const today = keyOf(new Date());
+const SEED = {
+  "tiffin/settings": { cur: "₹", cutoff: "10:30", upi: "", people: { a: { name: "Arjun", order: 1 }, p: { name: "Priya", order: 2 }, r: { name: "Rahul", order: 3 }, m: { name: "Meera", order: 4 }, k: { name: "Kiran", order: 5 }, v: { name: "Vikram", order: 6 } } },
+  [`days/${today}`]: { cutoff: "23:59", closed: false, items: {
+    i1: { name: "Veg thali", desc: "Rice, dal, two sabzi, three chapati, salad", price: 120, order: 1 },
+    i2: { name: "Chapati & dal", desc: "Four chapati with dal tadka", price: 80, order: 2 },
+    i3: { name: "Curd rice", desc: "With pickle and papad", price: 70, order: 3 },
+    i4: { name: "Paneer add-on", desc: "A bowl of paneer butter masala", price: 40, order: 4 } } },
+  [`days/${today}/orders/a`]: { person: "a", items: { i1: 1, i4: 1 }, note: "No onion", paid: false, at: Date.now() },
+  [`days/${today}/orders/p`]: { person: "p", items: { i3: 1 }, note: "", paid: true, at: Date.now() },
+  [`days/${today}/orders/r`]: { person: "r", items: { i1: 1, i3: 1 }, note: "", paid: true, at: Date.now() },
+};
+
+// ---------- state ----------
+const S = { tab: "order", date: today, settings: null, day: null, orders: [], me: store.get("tiffin.me"), draft: {}, note: "", dirty: false, menu: null, pending: false };
+let db, unsubDay = () => {}, unsubOrders = () => {};
+const cur = () => (S.settings && S.settings.cur) || "₹";
+const money = n => cur() + Number(n || 0).toLocaleString("en-IN");
+const people = () => sorted(S.settings && S.settings.people).filter(p => !p.removed);
+const personName = id => (S.settings && S.settings.people && S.settings.people[id] && S.settings.people[id].name) || "Someone";
+const items = () => sorted(S.day && S.day.items);
+const myOrder = () => S.orders.find(o => o.id === S.me);
+function isOpen() {
+  if (!S.day || S.day.closed) return false;
+  const [h, m] = (S.day.cutoff || "23:59").split(":").map(Number);
+  const c = dateOf(S.date); c.setHours(h, m, 0, 0);
+  return Date.now() < c.getTime();
+}
+function timeLeft() {
+  const [h, m] = (S.day.cutoff || "23:59").split(":").map(Number);
+  const c = dateOf(S.date); c.setHours(h, m, 0, 0);
+  const mins = Math.floor((c - Date.now()) / 60000);
+  if (mins >= 60 * 24) return `${Math.floor(mins / 1440)} d left`;
+  return mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} m left` : `${mins} m left`;
+}
+const orderTotal = o => Object.entries(o.items || {}).reduce((t, [id, q]) => t + q * ((S.day && S.day.items && S.day.items[id] && S.day.items[id].price) || 0), 0);
+const orderText = o => Object.entries(o.items || {}).filter(([, q]) => q > 0).map(([id, q]) => { const it = S.day && S.day.items && S.day.items[id]; return (it ? it.name : "Removed dish") + (q > 1 ? ` × ${q}` : ""); }).join(", ");
+
+// ---------- data ----------
+function watchDay() {
+  unsubDay(); unsubOrders();
+  S.day = undefined; S.orders = []; S.dirty = false; S.menu = null;
+  unsubDay = db.doc(`days/${S.date}`).onSnapshot(s => { S.day = s.exists ? s.data() : null; render(); }, e => setStatus("Could not load the menu."));
+  unsubOrders = db.collection(`days/${S.date}/orders`).onSnapshot(s => {
+    S.orders = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(o => Object.values(o.items || {}).some(q => q > 0));
+    if (!S.dirty) { const o = myOrder(); S.draft = o ? { ...o.items } : {}; S.note = o ? o.note || "" : ""; }
+    render();
+  }, e => setStatus("Could not load orders."));
+}
+
+// ---------- rendering ----------
+function render() {
+  const a = document.activeElement;
+  if (a && a.matches && a.matches("input,textarea") && $("#view").contains(a)) { S.pending = true; return; }
+  S.pending = false;
+  document.querySelectorAll(".tabs a").forEach(el => el.classList.toggle("on", el.dataset.tab === S.tab));
+  $("#meBtn").textContent = S.me && S.settings ? personName(S.me) : "Pick your name";
+  $("#demo").innerHTML = db && db.demo ? `<p class="demo">Demo mode: the database isn't connected yet, so this shows sample data and changes vanish when you reload.</p>` : "";
+  if (!S.settings) { $("#view").innerHTML = `<p class="empty">Loading…</p>`; $("#action").innerHTML = ""; return; }
+  ({ order: renderOrder, orders: renderOrders, menu: renderMenu, setup: renderSetup })[S.tab]();
+}
+document.addEventListener("focusout", () => setTimeout(() => { if (S.pending) render(); }, 0));
+
+function dayChips() {
+  const out = [], base = new Date();
+  for (let i = 0; i < 7; i++) { const d = new Date(base); d.setDate(base.getDate() + i); out.push(keyOf(d)); }
+  if (!out.includes(S.date)) out.unshift(S.date);
+  return `<div class="days" aria-label="Choose a day">${out.map(k => { const d = dateOf(k); return `<button class="day${k === S.date ? " on" : ""}" data-date="${k}" aria-pressed="${k === S.date}"><span style="font-weight:600">${k === today ? "Today" : WD[d.getDay()]}</span><small>${d.getDate()} ${MON[d.getMonth()]}</small></button>`; }).join("")}</div>`;
+}
+function hero(title) {
+  const open = S.day && isOpen();
+  const when = !S.day ? "No menu yet" : S.day.closed ? "Orders closed" : open ? `Order by ${t12(S.day.cutoff)} · ${timeLeft()}` : `Cut-off ${t12(S.day.cutoff)} has passed`;
+  return `<section class="hero"><div class="t"><div class="eyebrow">${esc(WDL[dateOf(S.date).getDay()])} lunch</div><h1>${title}</h1><span class="when"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${esc(when)}</span></div>
+  <svg width="110" height="130" viewBox="0 0 120 140" aria-hidden="true" style="flex:none"><path d="M42 26c0-12 36-12 36 0" fill="none" stroke="#7A5A1E" stroke-width="4" stroke-linecap="round"/><rect x="48" y="24" width="24" height="106" rx="4" fill="none" stroke="#7A5A1E" stroke-width="3"/><rect x="22" y="34" width="76" height="28" rx="11" fill="#E3B04B" stroke="#7A5A1E" stroke-width="3"/><rect x="22" y="65" width="76" height="28" rx="11" fill="#fff" stroke="#7A5A1E" stroke-width="3"/><rect x="22" y="96" width="76" height="28" rx="11" fill="#E3B04B" stroke="#7A5A1E" stroke-width="3"/></svg></section>`;
+}
+
+function renderOrder() {
+  const v = $("#view"), act = $("#action");
+  if (S.day === undefined) { v.innerHTML = hero("Loading…") + dayChips(); act.innerHTML = ""; return; }
+  if (!S.day || !items().length) {
+    v.innerHTML = hero("No menu yet") + dayChips() + `<div class="empty">The organiser hasn't added a menu for ${esc(nice(S.date))}.<br><br><a class="btn green" href="#menu">Add the menu</a></div>`;
+    act.innerHTML = ""; return;
+  }
+  const open = isOpen(), mine = myOrder();
+  let count = 0, total = 0;
+  const list = items().map((it, i) => {
+    const q = S.draft[it.id] || 0; count += q; total += q * it.price;
+    return `<div class="item">${bowl(i)}<div class="info"><span class="name">${esc(it.name)}</span>${it.desc ? `<span class="desc">${esc(it.desc)}</span>` : ""}
+      <div class="foot"><span class="price">${money(it.price)}</span>
+      ${open ? `<div class="step"><button data-dec="${it.id}" aria-label="Remove one ${esc(it.name)}" ${q ? "" : "disabled"}>−</button><span>${q}</span><button data-inc="${it.id}" aria-label="Add one ${esc(it.name)}">+</button></div>` : (q ? `<span class="chip ok">× ${q}</span>` : "")}
+      </div></div></div>`;
+  }).join("");
+  const s = S.settings;
+  const pay = mine && s.upi && !mine.paid ? `<div class="pay"><span>Pay ${money(orderTotal(mine))} to the organiser</span><a class="btn green" href="upi://pay?pa=${encodeURIComponent(s.upi)}&pn=${encodeURIComponent("Tiffin")}&am=${orderTotal(mine)}&cu=INR&tn=${encodeURIComponent("Tiffin " + S.date)}">Pay by UPI</a></div>` : mine && mine.paid ? `<div class="pay"><span>Paid. Thank you!</span></div>` : "";
+  v.innerHTML = hero(open ? "What's in the box today" : "Today's box") + dayChips() + `<div class="list">${list}
+    ${open ? `<label class="f">Note for the cook<input type="text" id="note" value="${esc(S.note)}" placeholder="Less spicy, no onion…" maxlength="120"></label>` : S.note ? `<p class="note">Your note: ${esc(S.note)}</p>` : ""}
+    ${mine && open ? `<button class="btn danger" id="cancel" type="button">Cancel my order</button>` : ""}
+    ${pay}</div>`;
+  if (!open) act.innerHTML = mine ? `<button class="cta center" disabled>Your order: ${count} ${count === 1 ? "item" : "items"} · ${money(total)}</button>` : `<button class="cta center" disabled>Orders are closed for this day</button>`;
+  else if (!S.me) act.innerHTML = `<button class="cta center gold" id="pickMe">Pick your name to order</button>`;
+  else act.innerHTML = `<button class="cta" id="place" ${count ? "" : "disabled"}><span>${count} ${count === 1 ? "item" : "items"}</span><span>${mine ? (S.dirty ? "Update order" : "Order placed ✓") : "Place order"} · ${money(total)}</span></button>`;
+}
+
+function renderOrders() {
+  const v = $("#view"), act = $("#action");
+  act.innerHTML = "";
+  if (S.day === undefined) { v.innerHTML = dayChips(); return; }
+  if (!S.day || !items().length) { v.innerHTML = `<h1>Orders</h1>` + dayChips() + `<div class="empty">No menu for ${esc(nice(S.date))} yet.<br><br><a class="btn green" href="#menu">Add the menu</a></div>`; return; }
+  const counts = {}; let n = 0, total = 0, collect = 0;
+  S.orders.forEach(o => { Object.entries(o.items).forEach(([id, q]) => { counts[id] = (counts[id] || 0) + q; n += q; }); const t = orderTotal(o); total += t; if (!o.paid) collect += t; });
+  const tiles = items().filter(it => counts[it.id]).map(it => `<div class="tile"><b>${counts[it.id]}</b><span>${esc(it.name)}</span></div>`).join("") || `<p style="margin:0;color:#D9E4DC">No orders yet.</p>`;
+  const rows = S.orders.slice().sort((a, b) => personName(a.id).localeCompare(personName(b.id))).map(o => `<button class="row" data-paid="${esc(o.id)}" aria-label="${esc(personName(o.id))}, ${o.paid ? "paid. Tap to mark not paid" : "not paid. Tap to mark paid"}">
+      <span class="av">${esc(personName(o.id).charAt(0).toUpperCase())}</span>
+      <span class="grow"><span style="font-weight:500">${esc(personName(o.id))}</span><small>${esc(orderText(o))}${o.note ? ` · “${esc(o.note)}”` : ""}</small></span>
+      <span class="right"><span style="font-weight:600">${money(orderTotal(o))}</span><span class="chip ${o.paid ? "ok" : "due"}">${o.paid ? "Paid" : "Due"}</span></span></button>`).join("");
+  v.innerHTML = `<h1>Orders for ${esc(nice(S.date))}</h1>` + dayChips() + `
+    <section class="dark"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="eyebrow">Send to the cook</span><span style="font-size:13px;color:#BFD1C4">${S.day.closed ? "Closed" : "Closes " + esc(t12(S.day.cutoff))}</span></div>
+      <div class="tiles">${tiles}</div>
+      <div class="sum"><span>${S.orders.length} ${S.orders.length === 1 ? "person" : "people"} · ${n} ${n === 1 ? "item" : "items"}</span><b>${money(total)}</b></div>
+      <button class="cta gold center" id="share" ${S.orders.length ? "" : "disabled"}>Share order on WhatsApp</button></section>
+    <section class="sec"><div class="sechead"><h2>Who ordered</h2><span>${money(collect)} to collect</span></div>
+      ${S.orders.length ? `<div class="card">${rows}</div><p class="note" style="padding:0 4px">Tap a name to mark them paid.</p>` : `<div class="empty">Nobody has ordered yet.</div>`}</section>
+    <section class="sec grid2"><a class="btn" href="#menu">Edit menu</a><button class="btn green" id="toggleClose">${S.day.closed ? "Reopen orders" : "Close orders now"}</button></section>`;
+}
+
+function renderMenu() {
+  const v = $("#view");
+  if (S.day === undefined) { v.innerHTML = dayChips(); $("#action").innerHTML = ""; return; }
+  if (!S.menu) S.menu = { cutoff: (S.day && S.day.cutoff) || S.settings.cutoff || "10:30", items: S.day ? items().map(i => ({ ...i })) : [] };
+  const m = S.menu;
+  v.innerHTML = `<h1>Menu for ${esc(nice(S.date))}</h1>` + dayChips() + `
+    <div class="list">
+      <label class="f">Order cut-off time<input type="time" data-m="cutoff" value="${esc(m.cutoff)}"></label>
+      ${m.items.map((it, i) => `<div class="edit"><div style="display:flex;gap:10px;align-items:flex-end"><label class="f" style="flex:1">Dish<input type="text" data-i="${i}" data-k="name" value="${esc(it.name)}" placeholder="Veg thali"></label><button class="x" data-del="${i}" aria-label="Remove ${esc(it.name || "dish")}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg></button></div>
+        <div class="two"><label class="f">What's in it<input type="text" data-i="${i}" data-k="desc" value="${esc(it.desc || "")}" placeholder="Rice, dal, two sabzi"></label><label class="f">Price (${esc(cur())})<input type="number" inputmode="numeric" min="0" data-i="${i}" data-k="price" value="${esc(it.price ?? "")}"></label></div></div>`).join("")}
+      <button class="btn" id="addDish" type="button">+ Add a dish</button>
+      ${!m.items.length ? `<button class="btn green" id="copyPrev" type="button">Copy the last menu</button>` : ""}
+      <p class="note">Everyone can see and change the menu. Changing prices updates orders already placed.</p>
+    </div>`;
+  $("#action").innerHTML = `<button class="cta center" id="saveMenu">Save menu</button>`;
+}
+
+function renderSetup() {
+  const s = S.settings;
+  $("#view").innerHTML = `<h1>Setup</h1>
+    <section class="sec"><h2>People</h2><div class="card">${people().map(p => `<div class="row"><span class="av">${esc(p.name.charAt(0).toUpperCase())}</span><span class="grow"><span style="font-weight:500">${esc(p.name)}${p.id === S.me ? " (you)" : ""}</span></span><button class="x" data-rm="${p.id}" aria-label="Remove ${esc(p.name)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("") || `<p class="note" style="padding:14px 16px">No one yet.</p>`}</div>
+      <div style="display:flex;gap:10px"><input type="text" id="newName" placeholder="Add a name" maxlength="30" aria-label="New person's name"><button class="btn green" id="addPerson" type="button">Add</button></div></section>
+    <section class="sec"><h2>Payments</h2><label class="f">Organiser's UPI ID<input type="text" id="upi" value="${esc(s.upi || "")}" placeholder="name@okhdfcbank" autocapitalize="off"></label>
+      <label class="f">Usual cut-off time<input type="time" id="defCut" value="${esc(s.cutoff || "10:30")}"></label>
+      <button class="btn green" id="saveSetup" type="button">Save</button></section>
+    <section class="sec"><p class="note">Tip: on iPhone, tap Share then Add to Home Screen to open Tiffin like an app.</p></section>`;
+  $("#action").innerHTML = "";
+}
+
+// ---------- name picker ----------
+function pickMe() {
+  const list = people();
+  $("#layer").innerHTML = `<div class="sheet" id="sheet"><div class="p" role="dialog" aria-modal="true" aria-labelledby="pt"><h2 id="pt">Who are you?</h2><p class="note" style="margin-top:4px">This phone will remember your pick.</p>
+    <div class="pick">${list.map(p => `<button data-me="${p.id}">${esc(p.name)}</button>`).join("")}</div>
+    <div style="display:flex;gap:10px"><input type="text" id="meNew" placeholder="Not listed? Type your name" maxlength="30" aria-label="Your name"><button class="btn green" id="meAdd">Add</button></div>
+    <button class="btn" id="meClose" style="width:100%;margin-top:12px">Close</button></div></div>`;
+}
+function setMe(id) { S.me = id; store.set("tiffin.me", id); S.dirty = false; const o = myOrder(); S.draft = o ? { ...o.items } : {}; S.note = o ? o.note || "" : ""; $("#layer").innerHTML = ""; render(); }
+
+// ---------- events ----------
+document.addEventListener("click", async e => {
+  const t = e.target.closest("button,a"); if (!t) return;
+  const d = t.dataset;
+  if (d.date) { S.date = d.date; watchDay(); render(); return; }
+  if (d.inc || d.dec) { const id = d.inc || d.dec; S.draft[id] = Math.max(0, (S.draft[id] || 0) + (d.inc ? 1 : -1)); S.dirty = true; render(); return; }
+  if (d.me) { setMe(d.me); return; }
+  if (d.paid) { const o = S.orders.find(x => x.id === d.paid); db.doc(`days/${S.date}/orders/${o.id}`).update({ paid: !o.paid }); return; }
+  if (d.del) { S.menu.items.splice(Number(d.del), 1); render(); return; }
+  if (d.rm) { if (confirmRm(d.rm)) db.doc("tiffin/settings").update({ people: { [d.rm]: { removed: true } } }); return; }
+  switch (t.id) {
+    case "meBtn": case "pickMe": pickMe(); break;
+    case "meClose": $("#layer").innerHTML = ""; break;
+    case "meAdd": { const n = $("#meNew").value.trim(); if (!n) return; const id = uid(); await db.doc("tiffin/settings").update({ people: { [id]: { name: n, order: Date.now() } } }); setMe(id); break; }
+    case "place": {
+      const it = Object.fromEntries(Object.entries(S.draft).filter(([, q]) => q > 0));
+      if (!isOpen()) { toast("Orders are closed for this day."); return; }
+      const had = myOrder(), note = ($("#note") && $("#note").value.trim()) || "";
+      if ($("#note")) $("#note").blur();
+      S.dirty = false; S.note = note;
+      await db.doc(`days/${S.date}/orders/${S.me}`).set({ person: S.me, items: it, note, paid: (had && had.paid) || false, at: Date.now() });
+      render(); toast(had ? "Order updated" : "Order placed"); break;
+    }
+    case "cancel": if (!window.confirm("Cancel your order for " + nice(S.date) + "?")) return; S.dirty = false; S.draft = {}; S.note = ""; await db.doc(`days/${S.date}/orders/${S.me}`).delete(); render(); toast("Order cancelled"); break;
+    case "share": share(); break;
+    case "toggleClose": db.doc(`days/${S.date}`).update({ closed: !S.day.closed }); break;
+    case "addDish": S.menu.items.push({ id: uid(), name: "", desc: "", price: "" }); render(); break;
+    case "copyPrev": await copyPrev(); break;
+    case "saveMenu": saveMenu(); break;
+    case "addPerson": { const n = $("#newName").value.trim(); if (!n) return; $("#newName").value = ""; $("#newName").blur(); db.doc("tiffin/settings").update({ people: { [uid()]: { name: n, order: Date.now() } } }); toast(`Added ${n}`); break; }
+    case "saveSetup": db.doc("tiffin/settings").update({ upi: $("#upi").value.trim(), cutoff: $("#defCut").value || "10:30" }); document.activeElement.blur(); toast("Saved"); break;
+  }
+});
+function confirmRm(id) { return window.confirm(`Remove ${personName(id)}? Their past orders stay.`); }
+document.addEventListener("input", e => {
+  const el = e.target;
+  if (el.id === "note") { S.note = el.value; S.dirty = true; const b = $("#place"); if (b && myOrder()) b.lastElementChild.textContent = `Update order · ${b.lastElementChild.textContent.split("·").pop().trim()}`; }
+  if (S.menu && el.dataset.m) S.menu[el.dataset.m] = el.value;
+  if (S.menu && el.dataset.i !== undefined) { const it = S.menu.items[Number(el.dataset.i)]; it[el.dataset.k] = el.dataset.k === "price" ? (el.value === "" ? "" : Number(el.value)) : el.value; }
+});
+function saveMenu() {
+  const m = S.menu, list = m.items.filter(i => String(i.name).trim());
+  if (list.some(i => i.price === "" || isNaN(i.price))) { toast("Add a price for every dish."); return; }
+  const itemsObj = Object.fromEntries(list.map((i, n) => [i.id, { name: String(i.name).trim(), desc: String(i.desc || "").trim(), price: Number(i.price), order: n + 1 }]));
+  db.doc(`days/${S.date}`).set({ items: itemsObj, cutoff: m.cutoff || "10:30", closed: (S.day && S.day.closed) || false });
+  document.activeElement && document.activeElement.blur && document.activeElement.blur();
+  S.menu = null; toast("Menu saved"); S.tab = "order"; location.hash = "order";
+}
+async function copyPrev() {
+  // Look back up to 14 days for the most recent menu.
+  for (let i = 1; i <= 14; i++) {
+    const d = dateOf(S.date); d.setDate(d.getDate() - i);
+    const data = await new Promise(res => { const u = db.doc(`days/${keyOf(d)}`).onSnapshot(s => { res(s.exists ? s.data() : null); setTimeout(() => u && u()); }); });
+    if (data && data.items && Object.keys(data.items).length) { S.menu.items = sorted(data.items).map(x => ({ ...x })); S.menu.cutoff = data.cutoff || S.menu.cutoff; render(); toast(`Copied from ${nice(keyOf(d))}`); return; }
+  }
+  toast("No menu in the last two weeks.");
+}
+async function share() {
+  const counts = {}; let total = 0;
+  S.orders.forEach(o => { Object.entries(o.items).forEach(([id, q]) => counts[id] = (counts[id] || 0) + q); total += orderTotal(o); });
+  const lines = [`Tiffin for ${nice(S.date)}`, ...items().filter(it => counts[it.id]).map(it => `${it.name} × ${counts[it.id]}`), "",
+    ...S.orders.map(o => `${personName(o.id)}: ${orderText(o)}${o.note ? ` (${o.note})` : ""}`), "", `Total ${money(total)}`];
+  const text = lines.join("\n");
+  try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(text); toast("Copied. Paste it in WhatsApp."); }
+  catch (e) { window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank"); }
+}
+document.addEventListener("click", e => { if (e.target.id === "sheet") $("#layer").innerHTML = ""; });
+
+function route() { const h = location.hash.slice(1); S.tab = ["order", "orders", "menu", "setup"].includes(h) ? h : "order"; if (S.tab !== "menu") S.menu = null; render(); }
+addEventListener("hashchange", route);
+setInterval(() => { if (S.tab === "order" && S.day) render(); }, 30000);
+
+// ---------- start ----------
+db = await openDb(SEED);
+db.doc("tiffin/settings").onSnapshot(s => {
+  const first = !S.settings;
+  S.settings = s.exists ? s.data() : { cur: "₹", cutoff: "10:30", people: {} };
+  if (S.me && !(S.settings.people || {})[S.me]) S.me = null;
+  render();
+  if (first && !S.me && people().length) pickMe();
+}, e => setStatus("Could not load settings."));
+watchDay();
+route();
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
