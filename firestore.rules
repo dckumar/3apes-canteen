@@ -9,7 +9,10 @@ service cloud.firestore {
     match /payments/{id} { allow read, delete: if true;
       allow create, update: if request.resource.data.amount is number && request.resource.data.amount > 0; }
 
-    // Tiffin (tiffin.3apes.club)
+    // Shared player list for every 3apes.club app
+    match /club/{id} { allow read: if true; allow write: if id == "roster"; }
+
+    // Canteen (canteen.3apes.club; paths keep the old tiffin names)
     match /tiffin/{id} { allow read: if true; allow write: if id == "settings"; }
     match /days/{date} {
       allow read: if true;

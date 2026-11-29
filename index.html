@@ -151,7 +151,8 @@ const bowl = i => { const [bg, food, dot] = TINTS[i % TINTS.length]; return `<sv
 // ---------- demo data (only used before the database is connected) ----------
 const today = keyOf(new Date());
 const SEED = {
-  "tiffin/settings": { cur: "₹", cutoff: "10:30", upi: "", people: { a: { name: "Arjun", order: 1 }, p: { name: "Priya", order: 2 }, r: { name: "Rahul", order: 3 }, m: { name: "Meera", order: 4 }, k: { name: "Kiran", order: 5 }, v: { name: "Vikram", order: 6 } } },
+  "tiffin/settings": { cur: "₹", cutoff: "10:30", upi: "" },
+  "club/roster": { players: { a: { name: "Arjun", order: 1 }, p: { name: "Priya", order: 2 }, r: { name: "Rahul", order: 3 }, m: { name: "Meera", order: 4 }, k: { name: "Kiran", order: 5 }, v: { name: "Vikram", order: 6 } } },
   [`days/${today}`]: { cutoff: "23:59", closed: false, items: {
     i1: { name: "Veg thali", desc: "Rice, dal, two sabzi, three chapati, salad", price: 120, order: 1 },
     i2: { name: "Chapati & dal", desc: "Four chapati with dal tadka", price: 80, order: 2 },
@@ -163,12 +164,16 @@ const SEED = {
 };
 
 // ---------- state ----------
-const S = { tab: "order", date: today, settings: null, day: null, orders: [], me: store.get("tiffin.me"), draft: {}, note: "", dirty: false, menu: null, pending: false };
+const S = { tab: "order", date: today, settings: null, roster: null, day: null, orders: [], me: store.get("tiffin.me"), draft: {}, note: "", dirty: false, menu: null, pending: false };
 let db, unsubDay = () => {}, unsubOrders = () => {};
 const cur = () => (S.settings && S.settings.cur) || "₹";
 const money = n => cur() + Number(n || 0).toLocaleString("en-IN");
-const people = () => sorted(S.settings && S.settings.people).filter(p => !p.removed);
-const personName = id => (S.settings && S.settings.people && S.settings.people[id] && S.settings.people[id].name) || "Someone";
+// Names come from the club-wide list (club/roster) shared with Shuttle Split and any future app.
+// Until that list exists, fall back to the old Canteen-only list in tiffin/settings.
+const roster = () => (S.roster && S.roster.players) || (S.settings && S.settings.people) || {};
+const people = () => sorted(roster()).filter(p => !p.removed);
+const personName = id => (roster()[id] && roster()[id].name) || (S.settings && S.settings.people && S.settings.people[id] && S.settings.people[id].name) || "Someone";
+const addPlayer = (id, name) => db.doc("club/roster").update({ players: { [id]: { name, order: Date.now() } } });
 const items = () => sorted(S.day && S.day.items);
 const myOrder = () => S.orders.find(o => o.id === S.me);
 function isOpen() {
@@ -294,7 +299,7 @@ function renderMenu() {
 function renderSetup() {
   const s = S.settings;
   $("#view").innerHTML = `<h1>Setup</h1>
-    <section class="sec"><h2>People</h2><div class="card">${people().map(p => `<div class="row"><span class="av">${esc(p.name.charAt(0).toUpperCase())}</span><span class="grow"><span style="font-weight:500">${esc(p.name)}${p.id === S.me ? " (you)" : ""}</span></span><button class="x" data-rm="${p.id}" aria-label="Remove ${esc(p.name)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("") || `<p class="note" style="padding:14px 16px">No one yet.</p>`}</div>
+    <section class="sec"><h2>People</h2><p class="note" style="margin:4px 0 10px">One list for the whole club, shared with Shuttle Split.</p><div class="card">${people().map(p => `<div class="row"><span class="av">${esc(p.name.charAt(0).toUpperCase())}</span><span class="grow"><span style="font-weight:500">${esc(p.name)}${p.id === S.me ? " (you)" : ""}</span></span><button class="x" data-rm="${p.id}" aria-label="Remove ${esc(p.name)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("") || `<p class="note" style="padding:14px 16px">No one yet.</p>`}</div>
       <div style="display:flex;gap:10px"><input type="text" id="newName" placeholder="Add a name" maxlength="30" aria-label="New person's name"><button class="btn green" id="addPerson" type="button">Add</button></div></section>
     <section class="sec"><h2>Payments</h2><label class="f">Organiser's UPI ID<input type="text" id="upi" value="${esc(s.upi || "")}" placeholder="name@okhdfcbank" autocapitalize="off"></label>
       <label class="f">Usual cut-off time<input type="time" id="defCut" value="${esc(s.cutoff || "10:30")}"></label>
@@ -322,11 +327,11 @@ document.addEventListener("click", async e => {
   if (d.me) { setMe(d.me); return; }
   if (d.paid) { const o = S.orders.find(x => x.id === d.paid); db.doc(`days/${S.date}/orders/${o.id}`).update({ paid: !o.paid }); return; }
   if (d.del) { S.menu.items.splice(Number(d.del), 1); render(); return; }
-  if (d.rm) { if (confirmRm(d.rm)) db.doc("tiffin/settings").update({ people: { [d.rm]: { removed: true } } }); return; }
+  if (d.rm) { if (confirmRm(d.rm)) db.doc("club/roster").update({ players: { [d.rm]: { removed: true } } }); return; }
   switch (t.id) {
     case "meBtn": case "pickMe": pickMe(); break;
     case "meClose": $("#layer").innerHTML = ""; break;
-    case "meAdd": { const n = $("#meNew").value.trim(); if (!n) return; const id = uid(); await db.doc("tiffin/settings").update({ people: { [id]: { name: n, order: Date.now() } } }); setMe(id); break; }
+    case "meAdd": { const n = $("#meNew").value.trim(); if (!n) return; const id = uid(); await addPlayer(id, n); setMe(id); break; }
     case "place": {
       const it = Object.fromEntries(Object.entries(S.draft).filter(([, q]) => q > 0));
       if (!isOpen()) { toast("Orders are closed for this day."); return; }
@@ -342,7 +347,7 @@ document.addEventListener("click", async e => {
     case "addDish": S.menu.items.push({ id: uid(), name: "", desc: "", price: "" }); render(); break;
     case "copyPrev": await copyPrev(); break;
     case "saveMenu": saveMenu(); break;
-    case "addPerson": { const n = $("#newName").value.trim(); if (!n) return; $("#newName").value = ""; $("#newName").blur(); db.doc("tiffin/settings").update({ people: { [uid()]: { name: n, order: Date.now() } } }); toast(`Added ${n}`); break; }
+    case "addPerson": { const n = $("#newName").value.trim(); if (!n) return; $("#newName").value = ""; $("#newName").blur(); addPlayer(uid(), n); toast(`Added ${n}`); break; }
     case "saveSetup": db.doc("tiffin/settings").update({ upi: $("#upi").value.trim(), cutoff: $("#defCut").value || "10:30" }); document.activeElement.blur(); toast("Saved"); break;
   }
 });
@@ -388,13 +393,25 @@ setInterval(() => { if (S.tab === "order" && S.day) render(); }, 30000);
 
 // ---------- start ----------
 db = await openDb(SEED);
+// Keep this phone's pick when the shared list gives the same person a new id (matched by name).
+function checkMe() {
+  if (!S.me || !S.settings || !S.roster) return;
+  const r = roster()[S.me];
+  if (r && !r.removed) return;
+  const old = (r && r.name) || (S.settings.people && S.settings.people[S.me] && S.settings.people[S.me].name);
+  const match = old && people().find(p => p.name.trim().toLowerCase() === old.trim().toLowerCase());
+  if (match) setMe(match.id); else S.me = null;
+}
+let asked = false;
+const ready = () => { checkMe(); render(); if (!asked && S.settings && S.roster && !S.me && people().length) { asked = true; pickMe(); } };
 db.doc("tiffin/settings").onSnapshot(s => {
-  const first = !S.settings;
-  S.settings = s.exists ? s.data() : { cur: "₹", cutoff: "10:30", people: {} };
-  if (S.me && !(S.settings.people || {})[S.me]) S.me = null;
-  render();
-  if (first && !S.me && people().length) pickMe();
+  S.settings = s.exists ? s.data() : { cur: "₹", cutoff: "10:30" };
+  ready();
 }, e => setStatus("Could not load settings."));
+db.doc("club/roster").onSnapshot(s => {
+  S.roster = s.exists ? s.data() : {};
+  ready();
+}, e => setStatus("Could not load the player list."));
 watchDay();
 route();
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");
