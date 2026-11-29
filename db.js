@@ -27,6 +27,8 @@ async function firestore() {
     collection: path => ({
       doc: id => doc(F.doc(fs, path, id)),
       onSnapshot: (next, err) => F.onSnapshot(F.collection(fs, path), s => next({ docs: s.docs.map(snap) }), err),
+      // newest n docs by a field, for long add-only lists like the audit log
+      recent: (field, n, next, err) => F.onSnapshot(F.query(F.collection(fs, path), F.orderBy(field, "desc"), F.limit(n)), s => next({ docs: s.docs.map(snap) }), err),
     }),
   };
 }
@@ -51,6 +53,12 @@ function memory(seed) {
       doc: id => doc(path + "/" + id),
       onSnapshot: next => {
         const kids = () => [...store.keys()].filter(k => k.startsWith(path + "/") && !k.slice(path.length + 1).includes("/"));
+        const s = { match: p => p.startsWith(path + "/"), fire: () => next({ docs: kids().map(k => snap(k, k.split("/").pop())) }) };
+        subs.add(s); setTimeout(s.fire); return () => subs.delete(s);
+      },
+      recent: (field, n, next) => {
+        const kids = () => [...store.keys()].filter(k => k.startsWith(path + "/") && !k.slice(path.length + 1).includes("/"))
+          .sort((a, b) => (store.get(b)[field] || 0) - (store.get(a)[field] || 0)).slice(0, n);
         const s = { match: p => p.startsWith(path + "/"), fire: () => next({ docs: kids().map(k => snap(k, k.split("/").pop())) }) };
         subs.add(s); setTimeout(s.fire); return () => subs.delete(s);
       },

@@ -20,7 +20,7 @@
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--ivory);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,sans-serif}
-button,input,textarea{font:inherit;color:inherit}
+button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer}
 .wrap{max-width:560px;margin:0 auto;padding:0 16px calc(180px + env(safe-area-inset-bottom))}
 .serif{font-family:Fraunces,Georgia,serif}
@@ -58,7 +58,7 @@ h2{margin:0;font:500 22px/1.25 Fraunces,Georgia,serif}
 .step button:disabled{opacity:.35;cursor:default}
 .step span{min-width:18px;text-align:center;font-weight:600}
 label.f{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:500}
-input[type=text],input[type=number],input[type=time]{min-height:48px;padding:0 14px;border-radius:12px;border:1px solid #D9D2C1;background:var(--card);font-size:16px;width:100%}
+input[type=text],input[type=number],input[type=time],select{min-height:48px;padding:0 14px;border-radius:12px;border:1px solid #D9D2C1;background:var(--card);font-size:16px;width:100%}
 .note{font-size:13px;color:var(--muted);margin:0}
 .empty{margin-top:20px;padding:28px 20px;text-align:center;background:var(--card);border:1px dashed #D9D2C1;border-radius:18px;color:var(--muted)}
 .bar{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:rgba(247,244,236,.96);border-top:1px solid var(--line);backdrop-filter:blur(8px)}
@@ -164,7 +164,7 @@ const SEED = {
 };
 
 // ---------- state ----------
-const S = { tab: "order", date: today, settings: null, roster: null, day: null, orders: [], me: store.get("tiffin.me"), draft: {}, note: "", dirty: false, menu: null, pending: false };
+const S = { tab: "order", date: today, settings: null, roster: null, audit: null, auditErr: "", showAudit: 30, day: null, orders: [], me: store.get("tiffin.me"), draft: {}, note: "", dirty: false, menu: null, pending: false };
 let db, unsubDay = () => {}, unsubOrders = () => {};
 const cur = () => (S.settings && S.settings.cur) || "₹";
 const money = n => cur() + Number(n || 0).toLocaleString("en-IN");
@@ -175,7 +175,20 @@ const byName = (a, b) => String(a || "").localeCompare(String(b || ""), undefine
 const people = () => sorted(roster()).filter(p => !p.removed).sort((a, b) => byName(a.name, b.name));
 const byPerson = (a, b) => byName(personName(a.id), personName(b.id));
 const personName = id => (roster()[id] && roster()[id].name) || (S.settings && S.settings.people && S.settings.people[id] && S.settings.people[id].name) || "Someone";
-const addPlayer = (id, name) => db.doc("club/roster").update({ players: { [id]: { name, order: Date.now() } } });
+const addPlayer = (id, name) => { audit("player.add", `Added player ${name}`, { player: id, name }); return db.doc("club/roster").update({ players: { [id]: { name, order: Date.now() } } }); };
+
+// ---------- audit log (shared, add-only "audit" collection for every 3apes.club app) ----------
+const deviceId = store.get("deviceId") || (() => { const d = uid(); store.set("deviceId", d); return d; })();
+const deviceLabel = (() => { const u = navigator.userAgent; return /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android" : /Mac/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows" : "Browser"; })();
+function audit(action, text, data) {
+  const e = { app: "canteen", action, text, at: Date.now(), by: S.me ? personName(S.me) : "", byId: S.me || "", device: deviceLabel, deviceId };
+  if (data !== undefined) e.data = JSON.parse(JSON.stringify(data));
+  if (db) db.collection("audit").doc(uid()).set(e);
+}
+const itemsText = its => Object.entries(its || {}).filter(([, q]) => q > 0).map(([id, q]) => { const it = S.day && S.day.items && S.day.items[id]; return (it ? it.name : "Removed dish") + (q > 1 ? ` × ${q}` : ""); }).join(", ") || "nothing";
+const menuText = its => sorted(its).map(i => `${i.name} ${money(i.price)}`).join(", ") || "no dishes";
+const APP_NAMES = { shuttle: "Shuttle", canteen: "Canteen" };
+const whenText = ms => new Date(ms).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const items = () => sorted(S.day && S.day.items);
 const myOrder = () => S.orders.find(o => o.id === S.me);
 function isOpen() {
@@ -306,8 +319,19 @@ function renderSetup() {
     <section class="sec"><h2>Payments</h2><label class="f">Organiser's UPI ID<input type="text" id="upi" value="${esc(s.upi || "")}" placeholder="name@okhdfcbank" autocapitalize="off"></label>
       <label class="f">Usual cut-off time<input type="time" id="defCut" value="${esc(s.cutoff || "10:30")}"></label>
       <button class="btn green" id="saveSetup" type="button">Save</button></section>
+    <section class="sec"><h2>History</h2><p class="note" style="margin:4px 0 10px">Every change made in the club's apps, newest first. Nothing here can be edited or deleted.</p>
+      <label class="f">Who is using this phone?<select id="who"><option value="">Not set</option>${people().map(p => `<option value="${esc(p.id)}"${p.id === S.me ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+      ${historyHtml()}</section>
     <section class="sec"><p class="note">Tip: on iPhone, tap Share then Add to Home Screen to open Canteen like an app.</p></section>`;
   $("#action").innerHTML = "";
+}
+
+function historyHtml() {
+  if (S.auditErr) return `<p class="note">${esc(S.auditErr)}</p>`;
+  if (!S.audit) return `<p class="note">Loading…</p>`;
+  if (!S.audit.length) return `<p class="note">No changes recorded yet.</p>`;
+  return `<div class="card">${S.audit.slice(0, S.showAudit).map(a => `<div class="row"><span class="grow"><span>${esc(a.text || a.action || "")}</span><span style="display:block;margin-top:4px;font-size:13px;color:#5E6B63">${esc([whenText(Number(a.at) || 0), APP_NAMES[a.app] || a.app, a.by, a.device].filter(Boolean).join(" · "))}</span></span></div>`).join("")}</div>
+    ${S.audit.length > S.showAudit ? `<button class="btn" id="auditMore" type="button" style="width:100%">Show more</button>` : ""}`;
 }
 
 // ---------- name picker ----------
@@ -327,9 +351,10 @@ document.addEventListener("click", async e => {
   if (d.date) { S.date = d.date; watchDay(); render(); return; }
   if (d.inc || d.dec) { const id = d.inc || d.dec; S.draft[id] = Math.max(0, (S.draft[id] || 0) + (d.inc ? 1 : -1)); S.dirty = true; render(); return; }
   if (d.me) { setMe(d.me); return; }
-  if (d.paid) { const o = S.orders.find(x => x.id === d.paid); db.doc(`days/${S.date}/orders/${o.id}`).update({ paid: !o.paid }); return; }
+  if (d.paid) { const o = S.orders.find(x => x.id === d.paid); audit(o.paid ? "order.unpaid" : "order.paid", `Marked ${personName(o.id)} ${o.paid ? "not paid" : "paid"} for ${nice(S.date)} (${money(orderTotal(o))})`, { date: S.date, person: o.id, amount: orderTotal(o), paid: !o.paid }); db.doc(`days/${S.date}/orders/${o.id}`).update({ paid: !o.paid }); return; }
   if (d.del) { S.menu.items.splice(Number(d.del), 1); render(); return; }
-  if (d.rm) { if (confirmRm(d.rm)) db.doc("club/roster").update({ players: { [d.rm]: { removed: true } } }); return; }
+  if (d.rm) { if (confirmRm(d.rm)) { audit("player.remove", `Removed player ${personName(d.rm)}`, { player: d.rm }); db.doc("club/roster").update({ players: { [d.rm]: { removed: true } } }); } return; }
+  if (t.id === "auditMore") { S.showAudit += 50; render(); return; }
   switch (t.id) {
     case "meBtn": case "pickMe": pickMe(); break;
     case "meClose": $("#layer").innerHTML = ""; break;
@@ -340,20 +365,27 @@ document.addEventListener("click", async e => {
       const had = myOrder(), note = ($("#note") && $("#note").value.trim()) || "";
       if ($("#note")) $("#note").blur();
       S.dirty = false; S.note = note;
+      if (!had) audit("order.add", `${personName(S.me)} ordered for ${nice(S.date)}: ${itemsText(it)}${note ? ` (${note})` : ""}`, { date: S.date, person: S.me, items: it, note });
+      else audit("order.edit", `${personName(S.me)} changed the order for ${nice(S.date)}: ${itemsText(had.items)}${had.note ? ` (${had.note})` : ""} → ${itemsText(it)}${note ? ` (${note})` : ""}`, { date: S.date, person: S.me, before: { items: had.items, note: had.note || "" }, after: { items: it, note } });
       await db.doc(`days/${S.date}/orders/${S.me}`).set({ person: S.me, items: it, note, paid: (had && had.paid) || false, at: Date.now() });
       render(); toast(had ? "Order updated" : "Order placed"); break;
     }
-    case "cancel": if (!window.confirm("Cancel your order for " + nice(S.date) + "?")) return; S.dirty = false; S.draft = {}; S.note = ""; await db.doc(`days/${S.date}/orders/${S.me}`).delete(); render(); toast("Order cancelled"); break;
+    case "cancel": if (!window.confirm("Cancel your order for " + nice(S.date) + "?")) return; { const had = myOrder(); if (had) audit("order.delete", `${personName(S.me)} cancelled the order for ${nice(S.date)}: ${itemsText(had.items)}`, { date: S.date, person: S.me, items: had.items, note: had.note || "", paid: !!had.paid }); } S.dirty = false; S.draft = {}; S.note = ""; await db.doc(`days/${S.date}/orders/${S.me}`).delete(); render(); toast("Order cancelled"); break;
     case "share": share(); break;
-    case "toggleClose": db.doc(`days/${S.date}`).update({ closed: !S.day.closed }); break;
+    case "toggleClose": audit(S.day.closed ? "day.reopen" : "day.close", `${S.day.closed ? "Reopened" : "Closed"} orders for ${nice(S.date)}`, { date: S.date }); db.doc(`days/${S.date}`).update({ closed: !S.day.closed }); break;
     case "addDish": S.menu.items.push({ id: uid(), name: "", desc: "", price: "" }); render(); break;
     case "copyPrev": await copyPrev(); break;
     case "saveMenu": saveMenu(); break;
     case "addPerson": { const n = $("#newName").value.trim(); if (!n) return; $("#newName").value = ""; $("#newName").blur(); addPlayer(uid(), n); toast(`Added ${n}`); break; }
-    case "saveSetup": db.doc("tiffin/settings").update({ upi: $("#upi").value.trim(), cutoff: $("#defCut").value || "10:30" }); document.activeElement.blur(); toast("Saved"); break;
+    case "saveSetup": { const upi = $("#upi").value.trim(), cutoff = $("#defCut").value || "10:30", ch = [];
+      if (upi !== (S.settings.upi || "")) ch.push(`organiser's UPI ID ${S.settings.upi || "none"} → ${upi || "none"}`);
+      if (cutoff !== (S.settings.cutoff || "10:30")) ch.push(`usual cut-off ${S.settings.cutoff || "10:30"} → ${cutoff}`);
+      if (ch.length) audit("settings.edit", "Changed " + ch.join(", "), { before: { upi: S.settings.upi || "", cutoff: S.settings.cutoff || "10:30" }, after: { upi, cutoff } }); }
+      db.doc("tiffin/settings").update({ upi: $("#upi").value.trim(), cutoff: $("#defCut").value || "10:30" }); document.activeElement.blur(); toast("Saved"); break;
   }
 });
 function confirmRm(id) { return window.confirm(`Remove ${personName(id)}? Their past orders stay.`); }
+document.addEventListener("change", e => { if (e.target.id === "who") { e.target.blur(); if (e.target.value) setMe(e.target.value); else { S.me = null; store.set("tiffin.me", ""); render(); } } });
 document.addEventListener("input", e => {
   const el = e.target;
   if (el.id === "note") { S.note = el.value; S.dirty = true; const b = $("#place"); if (b && myOrder()) b.lastElementChild.textContent = `Update order · ${b.lastElementChild.textContent.split("·").pop().trim()}`; }
@@ -364,6 +396,9 @@ function saveMenu() {
   const m = S.menu, list = m.items.filter(i => String(i.name).trim());
   if (list.some(i => i.price === "" || isNaN(i.price))) { toast("Add a price for every dish."); return; }
   const itemsObj = Object.fromEntries(list.map((i, n) => [i.id, { name: String(i.name).trim(), desc: String(i.desc || "").trim(), price: Number(i.price), order: n + 1 }]));
+  const had = S.day && S.day.items && Object.keys(S.day.items).length ? S.day : null, after = `${menuText(itemsObj)}; cut-off ${m.cutoff || "10:30"}`;
+  if (!had) audit("menu.add", `Posted the menu for ${nice(S.date)}: ${after}`, { date: S.date, items: itemsObj, cutoff: m.cutoff || "10:30" });
+  else { const before = `${menuText(had.items)}; cut-off ${had.cutoff || "10:30"}`; if (before !== after) audit("menu.edit", `Edited the menu for ${nice(S.date)}: ${before} → ${after}`, { date: S.date, before: { items: had.items, cutoff: had.cutoff }, after: { items: itemsObj, cutoff: m.cutoff || "10:30" } }); }
   db.doc(`days/${S.date}`).set({ items: itemsObj, cutoff: m.cutoff || "10:30", closed: (S.day && S.day.closed) || false });
   document.activeElement && document.activeElement.blur && document.activeElement.blur();
   S.menu = null; toast("Menu saved"); S.tab = "order"; location.hash = "order";
@@ -410,6 +445,8 @@ db.doc("tiffin/settings").onSnapshot(s => {
   S.settings = s.exists ? s.data() : { cur: "₹", cutoff: "10:30" };
   ready();
 }, e => setStatus("Could not load settings."));
+db.collection("audit").recent("at", 200, s => { S.audit = s.docs.map(d => ({ id: d.id, ...d.data() })); S.auditErr = ""; if (S.tab === "setup") render(); },
+  e => { S.auditErr = e && e.code === "permission-denied" ? "History isn't switched on in the database yet." : "Couldn't load history."; if (S.tab === "setup") render(); });
 db.doc("club/roster").onSnapshot(s => {
   S.roster = s.exists ? s.data() : {};
   ready();

@@ -12,6 +12,10 @@ service cloud.firestore {
     // Shared player list for every 3apes.club app
     match /club/{id} { allow read: if true; allow write: if id == "roster"; }
 
+    // Audit log for every app: add-only, never edited or deleted
+    match /audit/{id} { allow read: if true; allow update, delete: if false;
+      allow create: if request.resource.data.app is string && request.resource.data.at is number && request.resource.data.text is string; }
+
     // Canteen (canteen.3apes.club; paths keep the old tiffin names)
     match /tiffin/{id} { allow read: if true; allow write: if id == "settings"; }
     match /days/{date} {
