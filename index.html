@@ -51,6 +51,9 @@ h2{margin:0;font:500 22px/1.25 Fraunces,Georgia,serif}
 .snap{position:relative;flex:none;display:block;cursor:pointer;border-radius:14px}
 .snap>svg{display:block;border-radius:14px}
 .edit .snap .pic,.edit .snap>svg{width:52px;height:52px}
+.sentbox{display:grid;gap:6px;margin:0 0 14px;background:#E9F0EA;color:#1F4D3A;border-radius:16px;padding:12px 14px;font-size:14px}.sentbox span{display:flex;gap:6px;align-items:baseline}.sentbox small{color:#4C5A52}
+details.kot{background:var(--card);border:1px solid var(--line);border-radius:16px;margin-bottom:10px}details.kot summary{display:flex;justify-content:space-between;gap:8px;padding:14px 16px;cursor:pointer;list-style:none;font-size:15px}details.kot summary::-webkit-details-marker{display:none}
+.kotbody{padding:0 16px 14px;display:grid;gap:4px;font-size:14px}.kotbody hr{border:0;border-top:1px solid var(--line);margin:6px 0;width:100%}.kotbody small{color:var(--muted)}
 .sharebox{display:grid;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid #F0ECE1}
 .splitq{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;color:#4C5A52}
 .seg{display:flex;gap:6px}.seg button{min-height:40px;padding:0 12px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;font-weight:600;font-size:14px;color:#1C2420;cursor:pointer}
@@ -245,6 +248,62 @@ const shareText = (g, me) => `${FRAC[g.of] || "Part of a"} ${(menuItem(g.dish) |
 const orderText = o => [...Object.entries(o.items || {}).filter(([, q]) => q > 0).map(([id, q]) => lineOf(o, id).name + (q > 1 ? ` × ${q}` : "")), ...sharesOf(o).map(g => shareText(g, o.id))].join(", ");
 // Every shared cup for this day, once each.
 const allShares = () => { const m = {}; S.orders.forEach(o => sharesOf(o).forEach(g => { m[g.gid] = g; })); return Object.values(m); };
+// ---------- KOTs: once an order is sent on WhatsApp it is locked as KOT #n; anything after goes into the next KOT ----------
+// day.kots.{n} = { at, by }. On each person's order, sent.{n} = { items, lines, note, at } and shared cups get kot: n.
+const curShares = o => sharesOf(o).filter(g => !g.kot);
+const hasCurrent = o => !!o && (Object.values(o.items || {}).some(q => q > 0) || curShares(o).length > 0);
+const sentNos = () => Object.keys((S.day && S.day.kots) || {}).map(Number).sort((a, b) => a - b);
+const kotNo = () => (sentNos().slice(-1)[0] || 0) + 1;
+const timeText = ms => new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+const itemsLine = (o, its, lines) => Object.entries(its || {}).filter(([, q]) => q > 0).map(([id, q]) => { const l = lines && lines[id], m = menuItem(id); return ((m && m.name) || (l && l.name) || "Removed dish") + (q > 1 ? ` × ${q}` : ""); });
+const curText = o => [...itemsLine(o, o.items, o.lines), ...curShares(o).map(g => shareText(g, o.id))].join(", ");
+const kotText = (o, k) => { const b = (o.sent || {})[k]; return [...(b ? itemsLine(o, b.items, b.lines) : []), ...sharesOf(o).filter(g => g.kot === k).map(g => shareText(g, o.id))].join(", "); };
+const dayText = o => [...sentNos().map(k => kotText(o, k)).filter(Boolean), curText(o)].filter(Boolean).join(", ");
+const keepOf = had => had ? { paid: had.paid || false, ...(had.shared ? { shared: had.shared } : {}), ...(had.sent ? { sent: had.sent } : {}) } : { paid: false };
+const docOf = o => { const { id, ...d } = o; return d; };
+// Tally for one KOT: k = a sent number, or 0 for the one not sent yet.
+function tally(k) {
+  const counts = {}, sc = {}, rows = []; let n = 0;
+  S.orders.forEach(o => {
+    const its = k ? ((o.sent || {})[k] || {}).items || {} : o.items || {};
+    Object.entries(its).forEach(([id, q]) => { if (q > 0) { counts[id] = (counts[id] || 0) + q; n += q; } });
+    const text = k ? kotText(o, k) : curText(o), note = k ? ((o.sent || {})[k] || {}).note : o.note;
+    if (text) rows.push({ id: o.id, text, note });
+  });
+  const seen = {}; S.orders.forEach(o => sharesOf(o).filter(g => k ? g.kot === k : !g.kot).forEach(g => { if (seen[g.gid]) return; seen[g.gid] = 1; counts[g.dish] = (counts[g.dish] || 0) + 1; n += 1; (sc[g.dish] = sc[g.dish] || []).push(g.of === 2 ? "1 by 2" : "1 by 3"); }));
+  rows.sort(byPerson);
+  return { counts, sc, rows, n };
+}
+const dishName = id => { const m = menuItem(id); if (m) return m.name; for (const o of S.orders) { if (o.lines && o.lines[id]) return o.lines[id].name; for (const b of Object.values(o.sent || {})) if (b.lines && b.lines[id]) return b.lines[id].name; } return "Removed dish"; };
+const dishOrder = counts => [...items().map(i => i.id), ...Object.keys(counts).filter(id => !menuItem(id))].filter(id => counts[id]);
+function kotMessage(k, at) {
+  const t = tally(0), d = dateOf(S.date), pad = (x, w) => (String(x) + " ".repeat(w)).slice(0, w);
+  const table = dishOrder(t.counts).map(id => `${String(t.counts[id]).padStart(3)}  ${dishName(id)}${t.sc[id] ? `\n      └ ${t.sc[id].length} shared (${t.sc[id].join(", ")})` : ""}`).join("\n");
+  return [`*3 APES CANTEEN*`, `*KOT #${k}*  ·  ${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}  ·  ${timeText(at)}`, "━━━━━━━━━━━━━━━━", "```", "QTY  ITEM", table, "```", "━━━━━━━━━━━━━━━━", "*For*",
+    ...t.rows.map(r => `• ${personName(r.id)}: ${r.text}${r.note ? ` _(${r.note})_` : ""}`), "━━━━━━━━━━━━━━━━", `*Total: ${t.n} ${t.n === 1 ? "item" : "items"} · ${t.rows.length} ${t.rows.length === 1 ? "person" : "people"}*`, S.me ? `Sent by ${personName(S.me)}` : ""].filter(x => x !== "").join("\n");
+}
+async function markSent(k, at) {
+  const t = tally(0);
+  for (const o of S.orders.filter(hasCurrent)) {
+    const d = docOf(o), shared = {}; Object.entries(d.shared || {}).forEach(([gid, g]) => { shared[gid] = g && !g.off && !g.kot ? { ...g, kot: k } : g; });
+    await db.doc(`days/${S.date}/orders/${o.id}`).set({ ...d, items: {}, lines: {}, note: "", shared, sent: { ...(d.sent || {}), [k]: { items: d.items || {}, lines: d.lines || linesFor(d.items || {}), note: d.note || "", at } } });
+  }
+  await db.doc(`days/${S.date}`).update({ items: {}, kots: { [k]: { at, by: S.me || "" } } });
+  audit("kot.send", `Sent KOT #${k} for ${nice(S.date)}: ${dishOrder(t.counts).map(id => `${dishName(id)} × ${t.counts[id]}`).join(", ")}`, { date: S.date, kot: k, people: t.rows.map(r => r.id) });
+}
+async function reopenKot(k) {
+  for (const o of S.orders) {
+    const d = docOf(o), b = (d.sent || {})[k], locked = Object.values(d.shared || {}).some(g => g && g.kot === k);
+    if (!b && !locked) continue;
+    const its = { ...(d.items || {}) }; Object.entries((b && b.items) || {}).forEach(([id, q]) => { its[id] = (its[id] || 0) + q; });
+    const shared = {}; Object.entries(d.shared || {}).forEach(([gid, g]) => { if (g && g.kot === k) { const { kot, ...rest } = g; shared[gid] = rest; } else shared[gid] = g; });
+    const sent = { ...(d.sent || {}) }; delete sent[k];
+    await db.doc(`days/${S.date}/orders/${o.id}`).set({ ...d, items: its, lines: { ...((b && b.lines) || {}), ...(d.lines || {}) }, note: d.note || (b && b.note) || "", shared, sent });
+  }
+  const kots = { ...((S.day && S.day.kots) || {}) }; delete kots[k];
+  await db.doc(`days/${S.date}`).set({ ...(S.day || {}), items: (S.day && S.day.items) || {}, kots });
+  audit("kot.reopen", `Reopened KOT #${k} for ${nice(S.date)}`, { date: S.date, kot: k });
+}
 async function saveShare(g) {
   for (const pid of g.people) await db.doc(`days/${S.date}/orders/${pid}`).update({ person: pid, items: {}, shared: { [g.gid]: g }, at: Date.now() });
 }
@@ -259,7 +318,7 @@ function watchDay() {
   S.day = undefined; S.orders = []; S.dirty = false; S.menu = null;
   unsubDay = db.doc(`days/${S.date}`).onSnapshot(s => { S.day = s.exists ? s.data() : null; render(); }, e => setStatus("Could not load the menu."));
   unsubOrders = db.collection(`days/${S.date}/orders`).onSnapshot(s => {
-    S.orders = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(o => Object.values(o.items || {}).some(q => q > 0) || sharesOf(o).length);
+    S.orders = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(o => Object.values(o.items || {}).some(q => q > 0) || sharesOf(o).length || Object.keys(o.sent || {}).length);
     if (!S.dirty) { const o = myOrder(); S.draft = o ? { ...o.items } : {}; S.note = o ? o.note || "" : ""; }
     render();
   }, e => setStatus("Could not load orders."));
@@ -291,7 +350,7 @@ function hero(title) {
 }
 
 function shareRow(it, q, open, mine) {
-  const mineShares = sharesOf(mine).filter(g => g.dish === it.id);
+  const mineShares = curShares(mine).filter(g => g.dish === it.id);
   const lines = mineShares.map(g => `<div class="shared"><span>${esc(FRAC[g.of])} cup with ${esc(withText(g, S.me))}</span>${open ? `<button class="x" data-unshare="${esc(g.gid)}" aria-label="Stop sharing this cup"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ""}</div>`).join("");
   const offer = it.split && open && S.me && q > 0 ? `<div class="splitq"><span>Share a cup?</span><div class="seg"><button data-share="${esc(it.id)}" data-of="2">1 by 2</button><button data-share="${esc(it.id)}" data-of="3">1 by 3</button></div></div>` : "";
   return lines || offer ? `<div class="sharebox">${lines}${offer}</div>` : "";
@@ -327,13 +386,15 @@ function renderOrder() {
   }).join("");
   const s = S.settings;
   const pay = mine && mine.paid ? `<div class="pay"><span>Marked paid. Thank you!</span></div>` : "";
-  v.innerHTML = hero(open ? "What's on the menu" : "Your order") + dayChips() + `<div class="list">${list}
+  const sentMine = mine ? sentNos().map(k => ({ k, text: kotText(mine, k) })).filter(x => x.text) : [];
+  const sentBox = sentMine.length ? `<div class="sentbox"><b>Already sent to the cook</b>${sentMine.map(x => `<span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>KOT #${x.k} · ${esc(timeText(S.day.kots[x.k].at))}: ${esc(x.text)}</span>`).join("")}<small>Anything you add now goes in KOT #${kotNo()}.</small></div>` : "";
+  v.innerHTML = hero(open ? "What's on the menu" : "Your order") + dayChips() + sentBox + `<div class="list">${list}
     ${open ? `<label class="f">Note for the cook<input type="text" id="note" value="${esc(S.note)}" placeholder="Less spicy, no onion…" maxlength="120"></label>` : S.note ? `<p class="note">Your note: ${esc(S.note)}</p>` : ""}
-    ${mine && open ? `<button class="btn danger" id="cancel" type="button">Cancel my order</button>` : ""}
+    ${hasCurrent(mine) && open ? `<button class="btn danger" id="cancel" type="button">Cancel my ${sentMine.length ? "new items" : "order"}</button>` : ""}
     ${pay}</div>`;
   if (!open) act.innerHTML = mine ? `<button class="cta center" disabled>Your order: ${count} ${count === 1 ? "item" : "items"}</button>` : `<button class="cta center" disabled>Orders are closed for this day</button>`;
   else if (!S.me) act.innerHTML = `<button class="cta center gold" id="pickMe">Pick your name to order</button>`;
-  else act.innerHTML = `<button class="cta" id="place" ${count ? "" : "disabled"}><span>${count} ${count === 1 ? "item" : "items"}</span><span>${mine ? (S.dirty ? "Update order" : "Order placed ✓") : "Place order"}</span></button>`;
+  else act.innerHTML = `<button class="cta" id="place" ${count ? "" : "disabled"}><span>${count} ${count === 1 ? "item" : "items"}</span><span>${hasCurrent(mine) ? (S.dirty ? "Update order" : "Order placed ✓") : sentMine.length ? `Add to KOT #${kotNo()}` : "Place order"}</span></button>`;
 }
 
 function renderOrders() {
@@ -341,23 +402,25 @@ function renderOrders() {
   act.innerHTML = "";
   if (S.day === undefined) { v.innerHTML = dayChips(); return; }
   if (!items().length && !S.orders.length) { v.innerHTML = `<h1>Orders</h1>` + dayChips() + `<div class="empty">The menu is empty.<br><br><a class="btn green" href="#menu">Add dishes</a></div>`; return; }
-  const counts = {}; let n = 0, total = 0, collect = 0;
-  S.orders.forEach(o => { Object.entries(o.items || {}).forEach(([id, q]) => { counts[id] = (counts[id] || 0) + q; n += q; }); const t = orderTotal(o); total += t; if (!o.paid) collect += t; });
-  const shareCount = {}; allShares().forEach(g => { counts[g.dish] = (counts[g.dish] || 0) + 1; n += 1; (shareCount[g.dish] = shareCount[g.dish] || []).push(g.of === 2 ? "1 by 2" : "1 by 3"); });
-  const nameOfDish = id => { const m = menuItem(id); if (m) return m.name; const o = S.orders.find(x => x.lines && x.lines[id]); return o ? o.lines[id].name : "Removed dish"; };
-  const dishIds = [...items().map(i => i.id), ...Object.keys(counts).filter(id => !menuItem(id))];
-  const tiles = dishIds.filter(id => counts[id]).map(id => `<div class="tile"><b>${counts[id]}</b><span>${esc(nameOfDish(id))}</span>${shareCount[id] ? `<small style="color:#BFD1C4">${esc(shareCount[id].join(" · "))}</small>` : ""}</div>`).join("") || `<p style="margin:0;color:#D9E4DC">No orders yet.</p>`;
+  const k = kotNo(), t = tally(0), sent = sentNos().slice().reverse();
+  const tilesOf = tt => dishOrder(tt.counts).map(id => `<div class="tile"><b>${tt.counts[id]}</b><span>${esc(dishName(id))}</span>${tt.sc[id] ? `<small style="color:#BFD1C4">${esc(tt.sc[id].join(" · "))}</small>` : ""}</div>`).join("");
   const rows = S.orders.slice().sort(byPerson).map(o => `<button class="row" data-paid="${esc(o.id)}" aria-label="${esc(personName(o.id))}, ${o.paid ? "paid. Tap to mark not paid" : "not paid. Tap to mark paid"}">
       <span class="av">${esc(personName(o.id).charAt(0).toUpperCase())}</span>
-      <span class="grow"><span style="font-weight:500">${esc(personName(o.id))}</span><small>${esc(orderText(o))}${o.note ? ` · “${esc(o.note)}”` : ""}</small></span>
+      <span class="grow"><span style="font-weight:500">${esc(personName(o.id))}</span><small>${esc(dayText(o))}</small></span>
       <span class="right"><span class="chip ${o.paid ? "ok" : "due"}">${o.paid ? "Paid" : "Due"}</span></span></button>`).join("");
+  const sentHtml = sent.map((n, i) => { const st = tally(n), info = S.day.kots[n];
+    return `<details class="kot"${i === 0 && !t.n ? " open" : ""}><summary><span><b>KOT #${n}</b> · sent ${esc(timeText(info.at))}${info.by ? ` by ${esc(personName(info.by))}` : ""}</span><span>${st.n} ${st.n === 1 ? "item" : "items"}</span></summary>
+      <div class="kotbody">${dishOrder(st.counts).map(id => `<div><b>${st.counts[id]} ×</b> ${esc(dishName(id))}${st.sc[id] ? ` <small>(${esc(st.sc[id].join(", "))})</small>` : ""}</div>`).join("")}
+      <hr>${st.rows.map(r => `<div>${esc(personName(r.id))}: ${esc(r.text)}${r.note ? ` · “${esc(r.note)}”` : ""}</div>`).join("")}
+      ${i === 0 ? `<button class="btn" data-reopen="${n}" type="button" style="margin-top:10px">Reopen KOT #${n}</button>` : ""}</div></details>`; }).join("");
   v.innerHTML = `<h1>Orders for ${esc(nice(S.date))}</h1>` + dayChips() + `
-    <section class="dark"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="eyebrow">Send to the cook</span><span style="font-size:13px;color:#BFD1C4">${isOpen() ? "Open" : "Closed"}</span></div>
-      <div class="tiles">${tiles}</div>
-      <div class="sum"><span>${S.orders.length} ${S.orders.length === 1 ? "person" : "people"} · ${n} ${n === 1 ? "item" : "items"}</span></div>
-      <button class="cta gold center" id="share" ${S.orders.length ? "" : "disabled"}>Share order on WhatsApp</button></section>
-    <section class="sec"><div class="sechead"><h2>Who ordered</h2><span>${S.orders.filter(o => !o.paid).length} not paid yet</span></div>
-      ${S.orders.length ? `<div class="card">${rows}</div><p class="note" style="padding:0 4px">Tap a name to mark them paid.</p>` : `<div class="empty">Nobody has ordered yet.</div>`}</section>
+    <section class="dark"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="eyebrow">KOT #${k} · not sent yet</span><span style="font-size:13px;color:#BFD1C4">${isOpen() ? "Open" : "Closed"}</span></div>
+      <div class="tiles">${tilesOf(t) || `<p style="margin:0;color:#D9E4DC">${sent.length ? "Nothing new since the last KOT." : "No orders yet."}</p>`}</div>
+      <div class="sum"><span>${t.rows.length} ${t.rows.length === 1 ? "person" : "people"} · ${t.n} ${t.n === 1 ? "item" : "items"}</span></div>
+      <button class="cta gold center" id="share" ${t.n ? "" : "disabled"}>Send KOT #${k} on WhatsApp</button></section>
+    ${sent.length ? `<section class="sec"><div class="sechead"><h2>Sent to the cook</h2><span>${sent.length} ${sent.length === 1 ? "KOT" : "KOTs"}</span></div>${sentHtml}</section>` : ""}
+    <section class="sec"><div class="sechead"><h2>Who ordered today</h2><span>${S.orders.filter(o => !o.paid).length} not paid yet</span></div>
+      ${S.orders.length ? `<div class="card">${rows}</div><p class="note" style="padding:0 4px">Tap a name to mark them paid. Paid covers the whole day.</p>` : `<div class="empty">Nobody has ordered yet.</div>`}</section>
     <section class="sec grid2"><a class="btn" href="#menu">Edit menu</a><button class="btn green" id="toggleClose">${isOpen() ? "Close orders now" : "Reopen orders"}</button></section>`;
 }
 
@@ -417,6 +480,7 @@ document.addEventListener("click", async e => {
   if (d.shof) { S.sharing.of = Number(d.shof); S.sharing.with = S.sharing.with.slice(0, S.sharing.of - 1); renderShareSheet(); return; }
   if (d.shwith) { const w = S.sharing.with, need = S.sharing.of - 1; if (w.includes(d.shwith)) w.splice(w.indexOf(d.shwith), 1); else { if (w.length >= need) w.shift(); w.push(d.shwith); } renderShareSheet(); return; }
   if (d.unshare) { const g = sharesOf(myOrder()).find(x => x.gid === d.unshare); if (g && window.confirm(`Stop sharing this ${(menuItem(g.dish) || {}).name || "cup"}? It comes off everyone's order.`)) { await dropShare(g); toast("Removed"); } return; }
+  if (d.reopen) { const n = Number(d.reopen); if (window.confirm(`Reopen KOT #${n}? Its items become editable again and go out with the next KOT.`)) { await reopenKot(n); toast(`KOT #${n} reopened`); } return; }
   if (d.paid) { const o = S.orders.find(x => x.id === d.paid); audit(o.paid ? "order.unpaid" : "order.paid", `Marked ${personName(o.id)} ${o.paid ? "not paid" : "paid"} for ${nice(S.date)}`, { date: S.date, person: o.id, amount: orderTotal(o), paid: !o.paid }); db.doc(`days/${S.date}/orders/${o.id}`).update({ paid: !o.paid }); return; }
   if (d.del) { S.menu.items.splice(Number(d.del), 1); render(); return; }
   if (d.rm) { if (confirmRm(d.rm)) { audit("player.remove", `Removed player ${personName(d.rm)}`, { player: d.rm }); db.doc("club/roster").update({ players: { [d.rm]: { removed: true } } }); } return; }
@@ -434,7 +498,7 @@ document.addEventListener("click", async e => {
       S.draft[sh.dish] = Math.max(0, (S.draft[sh.dish] || 0) - 1);
       const had = myOrder(), its = Object.fromEntries(Object.entries(S.draft).filter(([, q]) => q > 0)), note = S.note || "";
       audit("share.add", `${personName(S.me)} shared a ${g.name} ${sh.of === 2 ? "1 by 2" : "1 by 3"} with ${sh.with.map(personName).join(" & ")} for ${nice(S.date)}`, { date: S.date, group: g.gid, dish: g.dish, of: g.of, people: ppl });
-      await db.doc(`days/${S.date}/orders/${S.me}`).set({ person: S.me, items: its, lines: linesFor(its), note, paid: (had && had.paid) || false, at: Date.now(), shared: { ...((had && had.shared) || {}), [g.gid]: g } });
+      await db.doc(`days/${S.date}/orders/${S.me}`).set({ person: S.me, items: its, lines: linesFor(its), note, at: Date.now(), ...keepOf(had), shared: { ...((had && had.shared) || {}), [g.gid]: g } });
       await saveShare(g); S.dirty = false; render(); toast(`Sharing with ${sh.with.map(personName).join(" & ")}`); break;
     }
     case "meAdd": { const n = $("#meNew").value.trim(); if (!n) return; const id = uid(); await addPlayer(id, n); setMe(id); break; }
@@ -444,12 +508,13 @@ document.addEventListener("click", async e => {
       const had = myOrder(), note = ($("#note") && $("#note").value.trim()) || "";
       if ($("#note")) $("#note").blur();
       S.dirty = false; S.note = note;
-      if (!had) audit("order.add", `${personName(S.me)} ordered for ${nice(S.date)}: ${itemsText(it)}${note ? ` (${note})` : ""}`, { date: S.date, person: S.me, items: it, note });
+      if (!hasCurrent(had)) audit("order.add", `${personName(S.me)} ordered for ${nice(S.date)}: ${itemsText(it)}${note ? ` (${note})` : ""}`, { date: S.date, person: S.me, items: it, note });
       else audit("order.edit", `${personName(S.me)} changed the order for ${nice(S.date)}: ${itemsText(had.items)}${had.note ? ` (${had.note})` : ""} → ${itemsText(it)}${note ? ` (${note})` : ""}`, { date: S.date, person: S.me, before: { items: had.items, note: had.note || "" }, after: { items: it, note } });
-      await db.doc(`days/${S.date}/orders/${S.me}`).set({ person: S.me, items: it, lines: linesFor(it), note, paid: (had && had.paid) || false, at: Date.now(), ...(had && had.shared ? { shared: had.shared } : {}) });
-      render(); toast(had ? "Order updated" : "Order placed"); break;
+      await db.doc(`days/${S.date}/orders/${S.me}`).set({ person: S.me, items: it, lines: linesFor(it), note, at: Date.now(), ...keepOf(had) });
+      render(); toast(hasCurrent(had) ? "Order updated" : "Order placed"); break;
     }
-    case "cancel": if (!window.confirm("Cancel your order for " + nice(S.date) + "?")) return; { const had = myOrder(); if (had) audit("order.delete", `${personName(S.me)} cancelled the order for ${nice(S.date)}: ${itemsText(had.items)}`, { date: S.date, person: S.me, items: had.items, note: had.note || "", paid: !!had.paid }); } { const had = myOrder(); for (const g of sharesOf(had)) await dropShare(g); } S.dirty = false; S.draft = {}; S.note = ""; await db.doc(`days/${S.date}/orders/${S.me}`).delete(); render(); toast("Order cancelled"); break;
+    case "cancel": if (!window.confirm("Cancel your " + (Object.keys((myOrder() || {}).sent || {}).length ? "new items" : "order") + " for " + nice(S.date) + "? Anything already sent to the cook stays.")) return; { const had = myOrder(); if (had) audit("order.delete", `${personName(S.me)} cancelled the order for ${nice(S.date)}: ${itemsText(had.items)}`, { date: S.date, person: S.me, items: had.items, note: had.note || "", paid: !!had.paid }); } { const had = myOrder(); for (const g of curShares(had)) await dropShare(g); } S.dirty = false; S.draft = {}; S.note = "";
+      { const had = myOrder(); if (had && Object.keys(had.sent || {}).length) await db.doc(`days/${S.date}/orders/${S.me}`).set({ ...docOf(had), items: {}, lines: {}, note: "" }); else await db.doc(`days/${S.date}/orders/${S.me}`).delete(); } render(); toast("Order cancelled"); break;
     case "share": share(); break;
     case "toggleClose": audit(isOpen() ? "day.close" : "day.reopen", `${isOpen() ? "Closed" : "Reopened"} orders for ${nice(S.date)}`, { date: S.date }); db.doc(`days/${S.date}`).update({ items: {}, closed: isOpen() }); break;
     case "addDish": S.menu.items.push({ id: uid(), name: "", desc: "", price: "", split: false }); render(); break;
@@ -480,15 +545,15 @@ function saveMenu() {
   S.menu = null; toast("Menu saved"); render();
 }
 async function share() {
-  const counts = {}; let total = 0;
-  S.orders.forEach(o => { Object.entries(o.items || {}).forEach(([id, q]) => counts[id] = (counts[id] || 0) + q); total += orderTotal(o); });
-  const sc = {}; allShares().forEach(g => { counts[g.dish] = (counts[g.dish] || 0) + 1; (sc[g.dish] = sc[g.dish] || []).push(g.of === 2 ? "1 by 2" : "1 by 3"); });
-  const lines = [`Canteen order for ${nice(S.date)}`, ...items().filter(it => counts[it.id]).map(it => `${it.name} × ${counts[it.id]}${sc[it.id] ? ` (${sc[it.id].length} shared: ${sc[it.id].join(", ")})` : ""}`), "",
-    ...S.orders.slice().sort(byPerson).map(o => `${personName(o.id)}: ${orderText(o)}${o.note ? ` (${o.note})` : ""}`)];
-  const text = lines.join("\n");
-  try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e.name === "AbortError") return; }
-  try { await navigator.clipboard.writeText(text); toast("Copied. Paste it in WhatsApp."); }
-  catch (e) { window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank"); }
+  const k = kotNo(), at = Date.now(), text = kotMessage(k, at);
+  if (!tally(0).n) return;
+  let shared = false;
+  try { if (navigator.share) { await navigator.share({ text }); shared = true; } } catch (e) { if (e.name === "AbortError") return; }
+  if (!shared) { try { await navigator.clipboard.writeText(text); toast("Copied. Paste it in WhatsApp."); } catch (e) { window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank"); } }
+  setTimeout(async () => {
+    if (!window.confirm(`Did you send KOT #${k} to the cook?\n\nYes locks it. Anything ordered after this goes in KOT #${k + 1}.`)) return;
+    await markSent(k, at); toast(`KOT #${k} sent and locked`);
+  }, 300);
 }
 document.addEventListener("click", e => { if (e.target.id === "sheet") $("#layer").innerHTML = ""; });
 
