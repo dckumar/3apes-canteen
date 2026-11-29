@@ -48,6 +48,7 @@ h2{margin:0;font:500 22px/1.25 Fraunces,Georgia,serif}
 .list{display:flex;flex-direction:column;gap:12px;margin-top:20px}
 .item{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;gap:14px;align-items:center}
 .item svg{flex:none;border-radius:14px}
+.item .pic{flex:none;width:72px;height:72px;border-radius:14px;object-fit:cover;background:var(--sand,#F6ECD8)}
 .item .info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .item .name{font-size:16px;font-weight:600}
 .item .desc{font-size:13px;color:var(--muted);line-height:1.45}
@@ -146,6 +147,9 @@ const sorted = obj => Object.entries(obj || {}).map(([id, v]) => ({ id, ...v }))
 function toast(t) { const el = document.createElement("div"); el.className = "toast"; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 2200); }
 function t12(hm) { if (!hm) return ""; let [h, m] = hm.split(":").map(Number); const ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12; return `${h}:${pad(m)} ${ap}`; }
 const TINTS = [["#F6ECD8", "#E3B04B", "#4E8A5E"], ["#EEF0E4", "#D9A441", "#7A5A1E"], ["#EEF2F0", "#F3EEDF", "#C0392B"], ["#FBEBD3", "#E07B39", "#FFFFFF"], ["#E9F0EA", "#8DB580", "#1F4D3A"]];
+// Real photos for the usual dishes (Wikimedia Commons, see img/dishes/CREDITS.md); other dishes get the drawn bowl.
+const PHOTOS = { "idli (2)": "idli", "idli": "idli", "vada (1)": "vada", "vada": "vada", "medu vada": "vada", "idli vada": "idli-vada", "masala dosa": "masala-dosa", "plain dosa": "plain-dosa", "set dosa": "set-dosa", "upma": "upma", "kesari bath": "kesari-bath", "bisi bele bath": "bisi-bele-bath", "filter coffee": "filter-coffee", "black coffee": "black-coffee" };
+const dishPic = (it, i) => { const f = PHOTOS[String(it.name || "").trim().toLowerCase()]; return f ? `<img class="pic" src="img/dishes/${f}.jpg" alt="" width="72" height="72" loading="lazy" decoding="async">` : bowl(i); };
 const bowl = i => { const [bg, food, dot] = TINTS[i % TINTS.length]; return `<svg width="72" height="72" viewBox="0 0 84 84" aria-hidden="true" style="background:${bg}"><ellipse cx="42" cy="50" rx="30" ry="12" fill="#fff" stroke="#7A5A1E" stroke-width="2"/><path d="M12 46c2 16 58 16 60 0" fill="#fff" stroke="#7A5A1E" stroke-width="2"/><ellipse cx="42" cy="46" rx="24" ry="8" fill="${food}"/><circle cx="34" cy="44" r="3" fill="${dot}"/><circle cx="46" cy="47" r="2.5" fill="${dot}"/><circle cx="52" cy="43" r="2" fill="${dot}"/></svg>`; };
 
 // ---------- demo data (only used before the database is connected) ----------
@@ -253,7 +257,7 @@ function renderOrder() {
   let count = 0, total = 0;
   const list = items().map((it, i) => {
     const q = S.draft[it.id] || 0; count += q; total += q * (hasPrice(it.price) ? it.price : 0);
-    return `<div class="item">${bowl(i)}<div class="info"><span class="name">${esc(it.name)}</span>
+    return `<div class="item">${dishPic(it, i)}<div class="info"><span class="name">${esc(it.name)}</span>
       <div class="foot"><span></span>
       ${open ? `<div class="step"><button data-dec="${it.id}" aria-label="Remove one ${esc(it.name)}" ${q ? "" : "disabled"}>−</button><span>${q}</span><button data-inc="${it.id}" aria-label="Add one ${esc(it.name)}">+</button></div>` : (q ? `<span class="chip ok">× ${q}</span>` : "")}
       </div></div></div>`;
@@ -315,7 +319,7 @@ function renderSetup() {
     <section class="sec"><h2>History</h2><p class="note" style="margin:4px 0 10px">Every change made in the club's apps, newest first. Nothing here can be edited or deleted.</p>
       <label class="f">Who is using this phone?<select id="who"><option value="">Not set</option>${people().map(p => `<option value="${esc(p.id)}"${p.id === S.me ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
       ${historyHtml()}</section>
-    <section class="sec"><p class="note">Tip: on iPhone, tap Share then Add to Home Screen to open Canteen like an app.</p></section>`;
+    <section class="sec"><p class="note">Tip: on iPhone, tap Share then Add to Home Screen to open Canteen like an app.</p><p class="note">Dish photos from Wikimedia Commons, CC BY-SA / CC BY. <a href="https://github.com/dckumar/3apes-canteen/blob/main/img/dishes/CREDITS.md" target="_blank" rel="noopener">Photo credits</a></p></section>`;
   $("#action").innerHTML = "";
 }
 
