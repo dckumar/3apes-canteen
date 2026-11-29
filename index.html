@@ -152,10 +152,10 @@ const bowl = i => { const [bg, food, dot] = TINTS[i % TINTS.length]; return `<sv
 const today = keyOf(new Date());
 const SEED = {
   "tiffin/settings": { cur: "₹", upi: "", usual: {
-    i1: { name: "Idli (2)", desc: "", price: 30, order: 1 },
-    i2: { name: "Masala dosa", desc: "", price: 60, order: 2 },
-    i3: { name: "Filter coffee", desc: "", price: 20, order: 3 },
-    i4: { name: "Kesari bath", desc: "", price: "", order: 4 } } },
+    i1: { name: "Idli (2)", order: 1 },
+    i2: { name: "Masala dosa", order: 2 },
+    i3: { name: "Filter coffee", order: 3 },
+    i4: { name: "Kesari bath", order: 4 } } },
   "club/roster": { players: { a: { name: "Arjun", order: 1 }, p: { name: "Priya", order: 2 }, r: { name: "Rahul", order: 3 }, m: { name: "Meera", order: 4 }, k: { name: "Kiran", order: 5 }, v: { name: "Vikram", order: 6 } } },
   [`days/${today}/orders/a`]: { person: "a", items: { i1: 1, i4: 1 }, note: "No onion", paid: false, at: Date.now() },
   [`days/${today}/orders/p`]: { person: "p", items: { i3: 1 }, note: "", paid: true, at: Date.now() },
@@ -187,14 +187,14 @@ function audit(action, text, data) {
 const itemsText = its => Object.entries(its || {}).filter(([, q]) => q > 0).map(([id, q]) => { const it = menuItem(id); return (it ? it.name : "Removed dish") + (q > 1 ? ` × ${q}` : ""); }).join(", ") || "nothing";
 const hasPrice = p => p !== "" && p !== null && p !== undefined && !isNaN(p);
 const priceText = p => hasPrice(p) ? money(p) : "price not set";
-const menuText = its => sorted(its).map(i => `${i.name} ${priceText(i.price)}`).join(", ") || "no dishes";
-// The club's usual South Indian menu. A new day's menu starts from this; saving a day's menu updates it (with prices).
+const menuText = its => sorted(its).map(i => i.name).join(", ") || "no dishes";
+// The club's usual South Indian menu (names only), used until someone saves the Menu tab.
 const CLUB_MENU = ["Idli (2)", "Vada (1)", "Idli vada", "Masala dosa", "Plain dosa", "Set dosa", "Upma", "Kesari bath", "Bisi bele bath", "Filter coffee", "Black coffee"];
 const usualMenu = () => { const u = S.settings && S.settings.usual; return u && Object.keys(u).length ? sorted(u).map(i => ({ ...i, price: hasPrice(i.price) ? i.price : "" }))
   : CLUB_MENU.map((name, n) => ({ id: "m" + (n + 1), name, desc: "", price: "" })); };
 const APP_NAMES = { shuttle: "Shuttle", canteen: "Canteen" };
 const whenText = ms => new Date(ms).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
-// One standing menu, the same every day (tiffin/settings.usual). Orders keep the name and price they were placed at.
+// One standing menu, the same every day (tiffin/settings.usual). Orders keep the dish names they were placed with.
 const items = () => usualMenu().filter(i => String(i.name || "").trim());
 const menuItem = id => items().find(i => i.id === id);
 const lineOf = (o, id) => { const l = o.lines && o.lines[id], m = menuItem(id); return { name: (m && m.name) || (l && l.name) || "Removed dish", price: l && hasPrice(l.price) ? l.price : m && hasPrice(m.price) ? m.price : 0 }; };
@@ -254,19 +254,19 @@ function renderOrder() {
   const list = items().map((it, i) => {
     const q = S.draft[it.id] || 0; count += q; total += q * (hasPrice(it.price) ? it.price : 0);
     return `<div class="item">${bowl(i)}<div class="info"><span class="name">${esc(it.name)}</span>
-      <div class="foot"><span class="price">${hasPrice(it.price) ? money(it.price) : "Price to be set"}</span>
+      <div class="foot"><span></span>
       ${open ? `<div class="step"><button data-dec="${it.id}" aria-label="Remove one ${esc(it.name)}" ${q ? "" : "disabled"}>−</button><span>${q}</span><button data-inc="${it.id}" aria-label="Add one ${esc(it.name)}">+</button></div>` : (q ? `<span class="chip ok">× ${q}</span>` : "")}
       </div></div></div>`;
   }).join("");
   const s = S.settings;
-  const pay = mine && s.upi && !mine.paid ? `<div class="pay"><span>Pay ${money(orderTotal(mine))} to the organiser</span><a class="btn green" href="upi://pay?pa=${encodeURIComponent(s.upi)}&pn=${encodeURIComponent("3apes Canteen")}&am=${orderTotal(mine)}&cu=INR&tn=${encodeURIComponent("Canteen " + S.date)}">Pay by UPI</a></div>` : mine && mine.paid ? `<div class="pay"><span>Paid. Thank you!</span></div>` : "";
+  const pay = mine && mine.paid ? `<div class="pay"><span>Marked paid. Thank you!</span></div>` : "";
   v.innerHTML = hero(open ? "What's on the menu" : "Your order") + dayChips() + `<div class="list">${list}
     ${open ? `<label class="f">Note for the cook<input type="text" id="note" value="${esc(S.note)}" placeholder="Less spicy, no onion…" maxlength="120"></label>` : S.note ? `<p class="note">Your note: ${esc(S.note)}</p>` : ""}
     ${mine && open ? `<button class="btn danger" id="cancel" type="button">Cancel my order</button>` : ""}
     ${pay}</div>`;
-  if (!open) act.innerHTML = mine ? `<button class="cta center" disabled>Your order: ${count} ${count === 1 ? "item" : "items"} · ${money(orderTotal(mine))}</button>` : `<button class="cta center" disabled>Orders are closed for this day</button>`;
+  if (!open) act.innerHTML = mine ? `<button class="cta center" disabled>Your order: ${count} ${count === 1 ? "item" : "items"}</button>` : `<button class="cta center" disabled>Orders are closed for this day</button>`;
   else if (!S.me) act.innerHTML = `<button class="cta center gold" id="pickMe">Pick your name to order</button>`;
-  else act.innerHTML = `<button class="cta" id="place" ${count ? "" : "disabled"}><span>${count} ${count === 1 ? "item" : "items"}</span><span>${mine ? (S.dirty ? "Update order" : "Order placed ✓") : "Place order"} · ${money(total)}</span></button>`;
+  else act.innerHTML = `<button class="cta" id="place" ${count ? "" : "disabled"}><span>${count} ${count === 1 ? "item" : "items"}</span><span>${mine ? (S.dirty ? "Update order" : "Order placed ✓") : "Place order"}</span></button>`;
 }
 
 function renderOrders() {
@@ -282,13 +282,13 @@ function renderOrders() {
   const rows = S.orders.slice().sort(byPerson).map(o => `<button class="row" data-paid="${esc(o.id)}" aria-label="${esc(personName(o.id))}, ${o.paid ? "paid. Tap to mark not paid" : "not paid. Tap to mark paid"}">
       <span class="av">${esc(personName(o.id).charAt(0).toUpperCase())}</span>
       <span class="grow"><span style="font-weight:500">${esc(personName(o.id))}</span><small>${esc(orderText(o))}${o.note ? ` · “${esc(o.note)}”` : ""}</small></span>
-      <span class="right"><span style="font-weight:600">${money(orderTotal(o))}</span><span class="chip ${o.paid ? "ok" : "due"}">${o.paid ? "Paid" : "Due"}</span></span></button>`).join("");
+      <span class="right"><span class="chip ${o.paid ? "ok" : "due"}">${o.paid ? "Paid" : "Due"}</span></span></button>`).join("");
   v.innerHTML = `<h1>Orders for ${esc(nice(S.date))}</h1>` + dayChips() + `
     <section class="dark"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="eyebrow">Send to the cook</span><span style="font-size:13px;color:#BFD1C4">${isOpen() ? "Open" : "Closed"}</span></div>
       <div class="tiles">${tiles}</div>
-      <div class="sum"><span>${S.orders.length} ${S.orders.length === 1 ? "person" : "people"} · ${n} ${n === 1 ? "item" : "items"}</span><b>${money(total)}</b></div>
+      <div class="sum"><span>${S.orders.length} ${S.orders.length === 1 ? "person" : "people"} · ${n} ${n === 1 ? "item" : "items"}</span></div>
       <button class="cta gold center" id="share" ${S.orders.length ? "" : "disabled"}>Share order on WhatsApp</button></section>
-    <section class="sec"><div class="sechead"><h2>Who ordered</h2><span>${money(collect)} to collect</span></div>
+    <section class="sec"><div class="sechead"><h2>Who ordered</h2><span>${S.orders.filter(o => !o.paid).length} not paid yet</span></div>
       ${S.orders.length ? `<div class="card">${rows}</div><p class="note" style="padding:0 4px">Tap a name to mark them paid.</p>` : `<div class="empty">Nobody has ordered yet.</div>`}</section>
     <section class="sec grid2"><a class="btn" href="#menu">Edit menu</a><button class="btn green" id="toggleClose">${isOpen() ? "Close orders now" : "Reopen orders"}</button></section>`;
 }
@@ -300,9 +300,9 @@ function renderMenu() {
   v.innerHTML = `<h1>Menu</h1><p class="note" style="margin:-4px 0 14px">The same menu every day. Add, change or remove dishes any time.</p>
     <div class="list">
       ${m.items.map((it, i) => `<div class="edit"><div style="display:flex;gap:10px;align-items:flex-end"><label class="f" style="flex:1">Dish<input type="text" data-i="${i}" data-k="name" value="${esc(it.name)}" placeholder="Dish name"></label><button class="x" data-del="${i}" aria-label="Remove ${esc(it.name || "dish")}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg></button></div>
-        <label class="f">Price (${esc(cur())})<input type="number" inputmode="numeric" min="0" data-i="${i}" data-k="price" value="${esc(it.price ?? "")}" placeholder="Not set yet"></label></div>`).join("")}
+        </div>`).join("")}
       <button class="btn" id="addDish" type="button">+ Add a dish</button>
-      <p class="note">Everyone can see and change the menu. Orders already placed keep the price they were placed at.</p>
+      <p class="note">Everyone can see and change the menu.</p>
     </div>`;
   $("#action").innerHTML = `<button class="cta center" id="saveMenu">Save menu</button>`;
 }
@@ -312,9 +312,6 @@ function renderSetup() {
   $("#view").innerHTML = `<h1>Setup</h1>
     <section class="sec"><h2>People</h2><p class="note" style="margin:4px 0 10px">One list for the whole club, shared with Shuttle Split.</p><div class="card">${people().map(p => `<div class="row"><span class="av">${esc(p.name.charAt(0).toUpperCase())}</span><span class="grow"><span style="font-weight:500">${esc(p.name)}${p.id === S.me ? " (you)" : ""}</span></span><button class="x" data-rm="${p.id}" aria-label="Remove ${esc(p.name)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("") || `<p class="note" style="padding:14px 16px">No one yet.</p>`}</div>
       <div style="display:flex;gap:10px"><input type="text" id="newName" placeholder="Add a name" maxlength="30" aria-label="New person's name"><button class="btn green" id="addPerson" type="button">Add</button></div></section>
-    <section class="sec"><h2>Payments</h2><label class="f">Organiser's UPI ID<input type="text" id="upi" value="${esc(s.upi || "")}" placeholder="name@okhdfcbank" autocapitalize="off"></label>
-      
-      <button class="btn green" id="saveSetup" type="button">Save</button></section>
     <section class="sec"><h2>History</h2><p class="note" style="margin:4px 0 10px">Every change made in the club's apps, newest first. Nothing here can be edited or deleted.</p>
       <label class="f">Who is using this phone?<select id="who"><option value="">Not set</option>${people().map(p => `<option value="${esc(p.id)}"${p.id === S.me ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
       ${historyHtml()}</section>
@@ -347,7 +344,7 @@ document.addEventListener("click", async e => {
   if (d.date) { S.date = d.date; watchDay(); render(); return; }
   if (d.inc || d.dec) { const id = d.inc || d.dec; S.draft[id] = Math.max(0, (S.draft[id] || 0) + (d.inc ? 1 : -1)); S.dirty = true; render(); return; }
   if (d.me) { setMe(d.me); return; }
-  if (d.paid) { const o = S.orders.find(x => x.id === d.paid); audit(o.paid ? "order.unpaid" : "order.paid", `Marked ${personName(o.id)} ${o.paid ? "not paid" : "paid"} for ${nice(S.date)} (${money(orderTotal(o))})`, { date: S.date, person: o.id, amount: orderTotal(o), paid: !o.paid }); db.doc(`days/${S.date}/orders/${o.id}`).update({ paid: !o.paid }); return; }
+  if (d.paid) { const o = S.orders.find(x => x.id === d.paid); audit(o.paid ? "order.unpaid" : "order.paid", `Marked ${personName(o.id)} ${o.paid ? "not paid" : "paid"} for ${nice(S.date)}`, { date: S.date, person: o.id, amount: orderTotal(o), paid: !o.paid }); db.doc(`days/${S.date}/orders/${o.id}`).update({ paid: !o.paid }); return; }
   if (d.del) { S.menu.items.splice(Number(d.del), 1); render(); return; }
   if (d.rm) { if (confirmRm(d.rm)) { audit("player.remove", `Removed player ${personName(d.rm)}`, { player: d.rm }); db.doc("club/roster").update({ players: { [d.rm]: { removed: true } } }); } return; }
   if (t.id === "auditMore") { S.showAudit += 50; render(); return; }
@@ -388,7 +385,7 @@ document.addEventListener("input", e => {
 function saveMenu() {
   const m = S.menu, list = m.items.filter(i => String(i.name).trim());
   if (!list.length) { toast("Add at least one dish."); return; }
-  const itemsObj = Object.fromEntries(list.map((i, n) => [i.id, { name: String(i.name).trim(), price: hasPrice(i.price) ? Number(i.price) : null, order: n + 1 }]));
+  const itemsObj = Object.fromEntries(list.map((i, n) => [i.id, { name: String(i.name).trim(), order: n + 1 }]));
   const before = menuText(S.settings.usual || {}), after = menuText(itemsObj);
   if (before !== after) audit("menu.edit", `Changed the menu: ${before} → ${after}`, { before: S.settings.usual || null, after: itemsObj });
   db.doc("tiffin/settings").set({ ...S.settings, usual: itemsObj }); // replace, so removed dishes leave the menu
@@ -399,7 +396,7 @@ async function share() {
   const counts = {}; let total = 0;
   S.orders.forEach(o => { Object.entries(o.items).forEach(([id, q]) => counts[id] = (counts[id] || 0) + q); total += orderTotal(o); });
   const lines = [`Canteen order for ${nice(S.date)}`, ...items().filter(it => counts[it.id]).map(it => `${it.name} × ${counts[it.id]}`), "",
-    ...S.orders.slice().sort(byPerson).map(o => `${personName(o.id)}: ${orderText(o)}${o.note ? ` (${o.note})` : ""}`), "", `Total ${money(total)}`];
+    ...S.orders.slice().sort(byPerson).map(o => `${personName(o.id)}: ${orderText(o)}${o.note ? ` (${o.note})` : ""}`)];
   const text = lines.join("\n");
   try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e.name === "AbortError") return; }
   try { await navigator.clipboard.writeText(text); toast("Copied. Paste it in WhatsApp."); }
