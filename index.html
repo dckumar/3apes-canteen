@@ -127,6 +127,56 @@ input[type=text],input[type=number],input[type=time],select{min-height:48px;padd
 .toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--ivory);padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;max-width:90vw}
 .pay{margin-top:14px;padding:14px 16px;border-radius:16px;background:var(--ok-bg);color:var(--green);display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:15px}
 </style>
+<style>
+#apesWho{position:fixed;inset:0;z-index:9000;background:rgba(28,36,32,.55);display:flex;align-items:flex-end;justify-content:center}
+#apesWho .aw-p{box-sizing:border-box;background:#F7F4EC;color:#1C2420;width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:24px 16px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;font-family:Inter,system-ui,-apple-system,sans-serif;text-align:left}
+#apesWho h2{margin:0;font:500 26px/1.2 Fraunces,Georgia,serif;color:#1C2420}
+#apesWho p{margin:0;color:#4C5A52;font-size:15px;line-height:1.45}
+#apesWho select,#apesWho input{box-sizing:border-box;width:100%;min-height:52px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;font:400 17px Inter,system-ui,sans-serif;padding:0 14px;color:#1C2420}
+#apesWho .aw-go{min-height:54px;border:0;border-radius:16px;background:#1F4D3A;color:#F7F4EC;font:600 17px Inter,system-ui,sans-serif;cursor:pointer}
+#apesWho .aw-go:disabled{opacity:.45;cursor:default}
+#apesWho .aw-row{display:flex;gap:10px}
+#apesWho .aw-add{flex:none;min-height:52px;padding:0 18px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;font:600 15px Inter,system-ui,sans-serif;color:#1C2420;cursor:pointer}
+#apesWho .aw-x{min-height:48px;border:1px solid #D9D2C1;border-radius:14px;background:transparent;font:600 15px Inter,system-ui,sans-serif;color:#1C2420;cursor:pointer}
+#apesWho small{color:#4C5A52;font-size:13px}
+</style>
+<script>
+// One name per phone for every 3apes.club app. It lives in a cookie on 3apes.club,
+// so Home, Shuttle Split and Canteen all read the same pick.
+window.APES_ME = {
+  get: function () { var m = document.cookie.match(/(?:^|; )apes_me=([^;]*)/); return m ? decodeURIComponent(m[1]) : ""; },
+  set: function (id) {
+    var dom = /(^|\.)3apes\.club$/.test(location.hostname) ? "; domain=3apes.club" : "";
+    document.cookie = "apes_me=" + encodeURIComponent(id || "") + "; path=/; max-age=" + (id ? 63072000 : 0) + "; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "") + dom;
+  },
+  // people: [{id, name}] sorted. onPick(id). opts: {current, canClose, onAdd(name) -> id or "", note}
+  ask: function (people, onPick, opts) {
+    opts = opts || {};
+    var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+    var old = document.getElementById("apesWho"); if (old) old.remove();
+    var w = document.createElement("div"); w.id = "apesWho";
+    w.innerHTML = '<div class="aw-p" role="dialog" aria-modal="true" aria-labelledby="awT"><h2 id="awT">Who are you?</h2>' +
+      '<p>Pick your name once. Every 3apes.club app on this phone will use it.</p>' +
+      '<select id="awSel" aria-label="Your name"><option value="">Choose your name…</option>' +
+      people.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === opts.current ? " selected" : "") + ">" + esc(p.name) + "</option>"; }).join("") + "</select>" +
+      '<button type="button" class="aw-go" id="awGo"' + (opts.current ? "" : " disabled") + ">Continue</button>" +
+      (opts.onAdd ? '<div class="aw-row"><input type="text" id="awNew" placeholder="Not listed? Type your name" maxlength="30" aria-label="Your name, if it isn\'t listed"><button type="button" class="aw-add" id="awAdd">Add</button></div>' : "") +
+      (opts.note ? "<small>" + esc(opts.note) + "</small>" : "") +
+      (opts.canClose ? '<button type="button" class="aw-x" id="awX">Cancel</button>' : "") + "</div>";
+    document.body.appendChild(w);
+    var sel = w.querySelector("#awSel"), go = w.querySelector("#awGo");
+    var done = function (id) { if (!id) return; APES_ME.set(id); w.remove(); onPick(id); };
+    sel.addEventListener("change", function () { go.disabled = !sel.value; });
+    go.addEventListener("click", function () { done(sel.value); });
+    if (opts.onAdd) w.querySelector("#awAdd").addEventListener("click", function () {
+      var n = w.querySelector("#awNew").value.trim(); if (!n) return;
+      var same = people.filter(function (p) { return p.name.trim().toLowerCase() === n.toLowerCase(); })[0];
+      done(same ? same.id : opts.onAdd(n));
+    });
+    if (opts.canClose) w.querySelector("#awX").addEventListener("click", function () { w.remove(); });
+  }
+};
+</script>
 </head>
 <body>
 <div id="splash" aria-hidden="true"><img src="icons/splash.png" alt="" width="640" height="323"><span id="splashN">3</span></div>
@@ -225,7 +275,7 @@ const SEED = {
 };
 
 // ---------- state ----------
-const S = { tab: "order", date: today, settings: null, roster: null, pics: {}, audit: null, auditErr: "", showAudit: 30, day: null, orders: [], me: store.get("tiffin.me"), draft: {}, note: "", dirty: false, menu: null, pending: false };
+const S = { tab: "order", date: today, settings: null, roster: null, pics: {}, audit: null, auditErr: "", showAudit: 30, day: null, orders: [], me: APES_ME.get() || store.get("tiffin.me"), draft: {}, note: "", dirty: false, menu: null, pending: false };
 let db, unsubDay = () => {}, unsubOrders = () => {};
 const cur = () => (S.settings && S.settings.cur) || "₹";
 const money = n => cur() + Number(n || 0).toLocaleString("en-IN");
@@ -538,13 +588,11 @@ function historyHtml() {
 
 // ---------- name picker ----------
 function pickMe() {
-  const list = people();
-  $("#layer").innerHTML = `<div class="sheet" id="sheet"><div class="p" role="dialog" aria-modal="true" aria-labelledby="pt"><h2 id="pt">Who are you?</h2><p class="note" style="margin-top:4px">This phone will remember your pick.</p>
-    <div class="pick">${list.map(p => `<button data-me="${p.id}">${esc(p.name)}</button>`).join("")}</div>
-    <div style="display:flex;gap:10px"><input type="text" id="meNew" placeholder="Not listed? Type your name" maxlength="30" aria-label="Your name"><button class="btn green" id="meAdd">Add</button></div>
-    <button class="btn" id="meClose" style="width:100%;margin-top:12px">Close</button></div></div>`;
+  APES_ME.ask(people(), setMe, { current: S.me, canClose: !!S.me, onAdd: n => { const id = uid(); addPlayer(id, n); return id; } });
 }
-function setMe(id) { if (id !== S.me) store.set("tiffin.draft", ""); S.me = id; store.set("tiffin.me", id); S.dirty = false; const o = myOrder(); S.draft = o ? { ...o.items } : {}; S.note = o ? o.note || "" : ""; $("#layer").innerHTML = ""; render(); }
+// Picked in another 3apes.club app while this one was in the background? Follow it.
+document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible") return; const c = APES_ME.get(); if (c && c !== S.me && roster()[c] && !roster()[c].removed) setMe(c); });
+function setMe(id) { if (id !== S.me) store.set("tiffin.draft", ""); S.me = id; store.set("tiffin.me", id); APES_ME.set(id); S.dirty = false; const o = myOrder(); S.draft = o ? { ...o.items } : {}; S.note = o ? o.note || "" : ""; $("#layer").innerHTML = ""; render(); }
 
 // ---------- events ----------
 document.addEventListener("click", async e => {
@@ -617,7 +665,7 @@ document.addEventListener("click", async e => {
 function confirmRm(id) { return window.confirm(`Remove ${personName(id)}? Their past orders stay.`); }
 document.addEventListener("change", e => { if (e.target.dataset && e.target.dataset.snap) { const f = e.target.files && e.target.files[0]; savePhoto(e.target.dataset.snap, f); e.target.value = ""; } });
 document.addEventListener("change", e => { if (e.target.id === "waiter") store.set("canteen.waiter", e.target.value); });
-document.addEventListener("change", e => { if (e.target.id === "who") { e.target.blur(); if (e.target.value) setMe(e.target.value); else { S.me = null; store.set("tiffin.me", ""); render(); } } });
+document.addEventListener("change", e => { if (e.target.id === "who") { e.target.blur(); if (e.target.value) setMe(e.target.value); else { S.me = null; store.set("tiffin.me", ""); APES_ME.set(""); render(); } } });
 document.addEventListener("input", e => {
   const el = e.target;
   if (el.id === "note") { S.note = el.value; S.dirty = true; keepDraft(); const w = $("#unplaced"); if (w) w.hidden = false; const b = $("#place"); if (b && hasCurrent(myOrder())) b.lastElementChild.textContent = "Update order"; }
@@ -680,6 +728,7 @@ function checkMe() {
   const match = old && people().find(p => p.name.trim().toLowerCase() === old.trim().toLowerCase());
   if (match) setMe(match.id); else S.me = null;
 }
+if (S.me && !APES_ME.get()) APES_ME.set(S.me);
 let asked = false;
 const ready = () => { checkMe(); render(); if (!asked && S.settings && S.roster && !S.me && people().length) { asked = true; pickMe(); } };
 db.doc("tiffin/settings").onSnapshot(s => {
