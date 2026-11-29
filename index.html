@@ -277,10 +277,12 @@ function tally(k) {
 const dishName = id => { const m = menuItem(id); if (m) return m.name; for (const o of S.orders) { if (o.lines && o.lines[id]) return o.lines[id].name; for (const b of Object.values(o.sent || {})) if (b.lines && b.lines[id]) return b.lines[id].name; } return "Removed dish"; };
 const dishOrder = counts => [...items().map(i => i.id), ...Object.keys(counts).filter(id => !menuItem(id))].filter(id => counts[id]);
 function kotMessage(k, at) {
-  const t = tally(0), d = dateOf(S.date), pad = (x, w) => (String(x) + " ".repeat(w)).slice(0, w);
-  const table = dishOrder(t.counts).map(id => `${String(t.counts[id]).padStart(3)}  ${dishName(id)}${t.sc[id] ? `\n      └ ${t.sc[id].length} shared (${t.sc[id].join(", ")})` : ""}`).join("\n");
-  return [`*KOT #${k}*  ·  ${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}  ·  ${timeText(at)}`, "━━━━━━━━━━━━━━━━", "```", "QTY  ITEM", table, "```", "━━━━━━━━━━━━━━━━", "*For*",
-    ...t.rows.map(r => `• ${personName(r.id)}: ${r.text}${r.note ? ` _(${r.note})_` : ""}`), "━━━━━━━━━━━━━━━━", `*Total: ${t.n} ${t.n === 1 ? "item" : "items"} · ${t.rows.length} ${t.rows.length === 1 ? "person" : "people"}*`, S.me ? `Sent by ${personName(S.me)}` : ""].filter(x => x !== "").join("\n");
+  const t = tally(0), d = dateOf(S.date), ids = dishOrder(t.counts), HR = "━━━━━━━━━━━━━━━";
+  const w = Math.max(...ids.map(id => String(t.counts[id]).length), 1);
+  const table = ids.map(id => `${String(t.counts[id]).padStart(w)} × ${dishName(id)}`).join("\n");
+  const shared = ids.filter(id => t.sc[id]).map(id => `${t.sc[id].length} ${dishName(id)} (${t.sc[id].join(", ")})`).join("; ");
+  return [`*KOT #${k}* · ${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]} · ${timeText(at)}`, HR, "```QTY  ITEM\n" + table + "```", shared ? `_Shared: ${shared}_` : "", HR, "*Who ordered*",
+    ...t.rows.map(r => `• ${personName(r.id)}: ${r.text}${r.note ? ` _(${r.note})_` : ""}`), HR, `*Total:* ${t.n} ${t.n === 1 ? "item" : "items"} · ${t.rows.length} ${t.rows.length === 1 ? "person" : "people"}`, "Thank you! 🏸"].filter(x => x !== "").join("\n");
 }
 async function markSent(k, at) {
   const t = tally(0);
