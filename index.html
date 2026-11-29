@@ -186,7 +186,13 @@ function audit(action, text, data) {
   if (db) db.collection("audit").doc(uid()).set(e);
 }
 const itemsText = its => Object.entries(its || {}).filter(([, q]) => q > 0).map(([id, q]) => { const it = S.day && S.day.items && S.day.items[id]; return (it ? it.name : "Removed dish") + (q > 1 ? ` × ${q}` : ""); }).join(", ") || "nothing";
-const menuText = its => sorted(its).map(i => `${i.name} ${money(i.price)}`).join(", ") || "no dishes";
+const hasPrice = p => p !== "" && p !== null && p !== undefined && !isNaN(p);
+const priceText = p => hasPrice(p) ? money(p) : "price not set";
+const menuText = its => sorted(its).map(i => `${i.name} ${priceText(i.price)}`).join(", ") || "no dishes";
+// The club's usual South Indian menu. A new day's menu starts from this; saving a day's menu updates it (with prices).
+const CLUB_MENU = ["Idli (2)", "Vada (1)", "Idli vada", "Masala dosa", "Plain dosa", "Set dosa", "Upma", "Kesari bath", "Bisi bele bath", "Filter coffee", "Black coffee"];
+const usualMenu = () => { const u = S.settings && S.settings.usual; return u && Object.keys(u).length ? sorted(u).map(i => ({ ...i, price: hasPrice(i.price) ? i.price : "" }))
+  : CLUB_MENU.map((name, n) => ({ id: "m" + (n + 1), name, desc: "", price: "" })); };
 const APP_NAMES = { shuttle: "Shuttle", canteen: "Canteen" };
 const whenText = ms => new Date(ms).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const items = () => sorted(S.day && S.day.items);
@@ -255,9 +261,9 @@ function renderOrder() {
   const open = isOpen(), mine = myOrder();
   let count = 0, total = 0;
   const list = items().map((it, i) => {
-    const q = S.draft[it.id] || 0; count += q; total += q * it.price;
+    const q = S.draft[it.id] || 0; count += q; total += q * (hasPrice(it.price) ? it.price : 0);
     return `<div class="item">${bowl(i)}<div class="info"><span class="name">${esc(it.name)}</span>${it.desc ? `<span class="desc">${esc(it.desc)}</span>` : ""}
-      <div class="foot"><span class="price">${money(it.price)}</span>
+      <div class="foot"><span class="price">${hasPrice(it.price) ? money(it.price) : "Price to be set"}</span>
       ${open ? `<div class="step"><button data-dec="${it.id}" aria-label="Remove one ${esc(it.name)}" ${q ? "" : "disabled"}>−</button><span>${q}</span><button data-inc="${it.id}" aria-label="Add one ${esc(it.name)}">+</button></div>` : (q ? `<span class="chip ok">× ${q}</span>` : "")}
       </div></div></div>`;
   }).join("");
@@ -297,7 +303,7 @@ function renderOrders() {
 function renderMenu() {
   const v = $("#view");
   if (S.day === undefined) { v.innerHTML = dayChips(); $("#action").innerHTML = ""; return; }
-  if (!S.menu) S.menu = { cutoff: (S.day && S.day.cutoff) || S.settings.cutoff || "10:30", items: S.day ? items().map(i => ({ ...i })) : [] };
+  if (!S.menu) S.menu = { cutoff: (S.day && S.day.cutoff) || S.settings.cutoff || "10:30", items: S.day ? items().map(i => ({ ...i, price: hasPrice(i.price) ? i.price : "" })) : usualMenu(), fresh: !S.day };
   const m = S.menu;
   v.innerHTML = `<h1>Menu for ${esc(nice(S.date))}</h1>` + dayChips() + `
     <div class="list">
@@ -305,7 +311,7 @@ function renderMenu() {
       ${m.items.map((it, i) => `<div class="edit"><div style="display:flex;gap:10px;align-items:flex-end"><label class="f" style="flex:1">Dish<input type="text" data-i="${i}" data-k="name" value="${esc(it.name)}" placeholder="Veg thali"></label><button class="x" data-del="${i}" aria-label="Remove ${esc(it.name || "dish")}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg></button></div>
         <div class="two"><label class="f">What's in it<input type="text" data-i="${i}" data-k="desc" value="${esc(it.desc || "")}" placeholder="Rice, dal, two sabzi"></label><label class="f">Price (${esc(cur())})<input type="number" inputmode="numeric" min="0" data-i="${i}" data-k="price" value="${esc(it.price ?? "")}"></label></div></div>`).join("")}
       <button class="btn" id="addDish" type="button">+ Add a dish</button>
-      ${!m.items.length ? `<button class="btn green" id="copyPrev" type="button">Copy the last menu</button>` : ""}
+      ${m.fresh ? `<p class="note">Filled in with the usual menu. Add prices, remove anything that isn't on, then save.</p><button class="btn" id="copyPrev" type="button">Copy the last day's menu instead</button>` : ""}
       <p class="note">Everyone can see and change the menu. Changing prices updates orders already placed.</p>
     </div>`;
   $("#action").innerHTML = `<button class="cta center" id="saveMenu">Save menu</button>`;
@@ -394,8 +400,9 @@ document.addEventListener("input", e => {
 });
 function saveMenu() {
   const m = S.menu, list = m.items.filter(i => String(i.name).trim());
-  if (list.some(i => i.price === "" || isNaN(i.price))) { toast("Add a price for every dish."); return; }
-  const itemsObj = Object.fromEntries(list.map((i, n) => [i.id, { name: String(i.name).trim(), desc: String(i.desc || "").trim(), price: Number(i.price), order: n + 1 }]));
+  if (!list.length) { toast("Add at least one dish."); return; }
+  const itemsObj = Object.fromEntries(list.map((i, n) => [i.id, { name: String(i.name).trim(), desc: String(i.desc || "").trim(), price: hasPrice(i.price) ? Number(i.price) : null, order: n + 1 }]));
+  db.doc("tiffin/settings").set({ ...S.settings, usual: itemsObj }); // replace, so dropped dishes leave the usual menu too
   const had = S.day && S.day.items && Object.keys(S.day.items).length ? S.day : null, after = `${menuText(itemsObj)}; cut-off ${m.cutoff || "10:30"}`;
   if (!had) audit("menu.add", `Posted the menu for ${nice(S.date)}: ${after}`, { date: S.date, items: itemsObj, cutoff: m.cutoff || "10:30" });
   else { const before = `${menuText(had.items)}; cut-off ${had.cutoff || "10:30"}`; if (before !== after) audit("menu.edit", `Edited the menu for ${nice(S.date)}: ${before} → ${after}`, { date: S.date, before: { items: had.items, cutoff: had.cutoff }, after: { items: itemsObj, cutoff: m.cutoff || "10:30" } }); }
