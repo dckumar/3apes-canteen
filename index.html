@@ -279,7 +279,7 @@ const dishOrder = counts => [...items().map(i => i.id), ...Object.keys(counts).f
 function kotMessage(k, at) {
   const t = tally(0), d = dateOf(S.date), pad = (x, w) => (String(x) + " ".repeat(w)).slice(0, w);
   const table = dishOrder(t.counts).map(id => `${String(t.counts[id]).padStart(3)}  ${dishName(id)}${t.sc[id] ? `\n      └ ${t.sc[id].length} shared (${t.sc[id].join(", ")})` : ""}`).join("\n");
-  return [`*3 APES CANTEEN*`, `*KOT #${k}*  ·  ${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}  ·  ${timeText(at)}`, "━━━━━━━━━━━━━━━━", "```", "QTY  ITEM", table, "```", "━━━━━━━━━━━━━━━━", "*For*",
+  return [`*KOT #${k}*  ·  ${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}  ·  ${timeText(at)}`, "━━━━━━━━━━━━━━━━", "```", "QTY  ITEM", table, "```", "━━━━━━━━━━━━━━━━", "*For*",
     ...t.rows.map(r => `• ${personName(r.id)}: ${r.text}${r.note ? ` _(${r.note})_` : ""}`), "━━━━━━━━━━━━━━━━", `*Total: ${t.n} ${t.n === 1 ? "item" : "items"} · ${t.rows.length} ${t.rows.length === 1 ? "person" : "people"}*`, S.me ? `Sent by ${personName(S.me)}` : ""].filter(x => x !== "").join("\n");
 }
 async function markSent(k, at) {
