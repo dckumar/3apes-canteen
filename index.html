@@ -676,7 +676,6 @@ function saveMenu() {
   document.activeElement && document.activeElement.blur && document.activeElement.blur();
   S.menu = null; toast("Menu saved"); render();
 }
-// "Order sent on WhatsApp?" with real Yes / No buttons. Resolves true or false.
 // "Send to which waiter?" popup. Resolves the waiter id ("" for someone else), or null when cancelled.
 function askWaiter() {
   return new Promise(res => {
