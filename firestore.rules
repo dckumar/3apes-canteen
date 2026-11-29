@@ -16,6 +16,11 @@ service cloud.firestore {
     match /audit/{id} { allow read: if true; allow update, delete: if false;
       allow create: if request.resource.data.app is string && request.resource.data.at is number && request.resource.data.text is string; }
 
+    // Canteen dish photos taken in the app: one small JPEG per dish, stored as a data URL
+    match /dishpics/{id} { allow read: if true; allow delete: if false;
+      allow create, update: if request.resource.data.img is string && request.resource.data.img.size() < 400000
+        && request.resource.data.img.matches('data:image/jpeg;base64,.*'); }
+
     // Canteen (canteen.3apes.club; paths keep the old tiffin names)
     match /tiffin/{id} { allow read: if true; allow write: if id == "settings"; }
     match /days/{date} {

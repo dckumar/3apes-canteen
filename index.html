@@ -48,6 +48,10 @@ h2{margin:0;font:500 22px/1.25 Fraunces,Georgia,serif}
 .list{display:flex;flex-direction:column;gap:12px;margin-top:20px}
 .item{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;gap:14px;align-items:center}
 .item svg{flex:none;border-radius:14px}
+.snap{position:relative;flex:none;display:block;cursor:pointer;border-radius:14px}
+.snap>svg{display:block;border-radius:14px}
+.edit .snap .pic,.edit .snap>svg{width:52px;height:52px}
+.snap .cam{position:absolute;right:-4px;bottom:-4px;width:26px;height:26px;border-radius:13px;background:#1F4D3A;color:#F7F4EC;display:flex;align-items:center;justify-content:center;border:2px solid #fff}
 .item .pic{flex:none;width:72px;height:72px;border-radius:14px;object-fit:cover;background:var(--sand,#F6ECD8)}
 .item .info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .item .name{font-size:16px;font-weight:600}
@@ -149,7 +153,24 @@ function t12(hm) { if (!hm) return ""; let [h, m] = hm.split(":").map(Number); c
 const TINTS = [["#F6ECD8", "#E3B04B", "#4E8A5E"], ["#EEF0E4", "#D9A441", "#7A5A1E"], ["#EEF2F0", "#F3EEDF", "#C0392B"], ["#FBEBD3", "#E07B39", "#FFFFFF"], ["#E9F0EA", "#8DB580", "#1F4D3A"]];
 // Real photos for the usual dishes (Wikimedia Commons, see img/dishes/CREDITS.md); other dishes get the drawn bowl.
 const PHOTOS = { "idli (2)": "idli", "idli": "idli", "vada (1)": "vada", "vada": "vada", "medu vada": "vada", "idli vada": "idli-vada", "masala dosa": "masala-dosa", "plain dosa": "plain-dosa", "set dosa": "set-dosa", "upma": "upma", "kesari bath": "kesari-bath", "bisi bele bath": "bisi-bele-bath", "filter coffee": "filter-coffee", "black coffee": "black-coffee" };
-const dishPic = (it, i) => { const f = PHOTOS[String(it.name || "").trim().toLowerCase()]; return f ? `<img class="pic" src="img/dishes/${f}.jpg" alt="" width="72" height="72" loading="lazy" decoding="async">` : bowl(i); };
+// A photo someone took in the app (dishpics/{dishId}) wins, then the stock photo, then the drawn bowl.
+// The picture is a button: tapping it opens the camera, and the shot is saved for everyone straight away.
+const dishPic = (it, i) => { const own = S.pics[it.id] && S.pics[it.id].img, f = PHOTOS[String(it.name || "").trim().toLowerCase()];
+  const inner = own ? `<img class="pic" src="${esc(own)}" alt="" width="72" height="72" decoding="async">` : f ? `<img class="pic" src="img/dishes/${f}.jpg" alt="" width="72" height="72" loading="lazy" decoding="async">` : bowl(i);
+  return `<label class="snap" aria-label="Take a new photo of ${esc(it.name)}">${inner}<span class="cam" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span><input type="file" accept="image/*" capture="environment" data-snap="${esc(it.id)}" hidden></label>`; };
+async function savePhoto(id, file) {
+  const it = menuItem(id); if (!it || !file) return;
+  toast("Saving photo…");
+  try {
+    let bmp; try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (e) { bmp = await createImageBitmap(file); }
+    const side = Math.min(bmp.width, bmp.height), c = document.createElement("canvas"); c.width = c.height = 320;
+    c.getContext("2d").drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 320, 320);
+    const img = c.toDataURL("image/jpeg", 0.72);
+    audit("photo.change", `New photo for ${it.name}`, { dish: id, name: it.name });
+    await db.doc(`dishpics/${id}`).set({ img, name: it.name, at: Date.now(), by: S.me ? personName(S.me) : "" });
+    toast("Photo updated");
+  } catch (e) { console.error(e); toast("Couldn't use that photo. Try again."); }
+}
 const bowl = i => { const [bg, food, dot] = TINTS[i % TINTS.length]; return `<svg width="72" height="72" viewBox="0 0 84 84" aria-hidden="true" style="background:${bg}"><ellipse cx="42" cy="50" rx="30" ry="12" fill="#fff" stroke="#7A5A1E" stroke-width="2"/><path d="M12 46c2 16 58 16 60 0" fill="#fff" stroke="#7A5A1E" stroke-width="2"/><ellipse cx="42" cy="46" rx="24" ry="8" fill="${food}"/><circle cx="34" cy="44" r="3" fill="${dot}"/><circle cx="46" cy="47" r="2.5" fill="${dot}"/><circle cx="52" cy="43" r="2" fill="${dot}"/></svg>`; };
 
 // ---------- demo data (only used before the database is connected) ----------
@@ -167,7 +188,7 @@ const SEED = {
 };
 
 // ---------- state ----------
-const S = { tab: "order", date: today, settings: null, roster: null, audit: null, auditErr: "", showAudit: 30, day: null, orders: [], me: store.get("tiffin.me"), draft: {}, note: "", dirty: false, menu: null, pending: false };
+const S = { tab: "order", date: today, settings: null, roster: null, pics: {}, audit: null, auditErr: "", showAudit: 30, day: null, orders: [], me: store.get("tiffin.me"), draft: {}, note: "", dirty: false, menu: null, pending: false };
 let db, unsubDay = () => {}, unsubOrders = () => {};
 const cur = () => (S.settings && S.settings.cur) || "₹";
 const money = n => cur() + Number(n || 0).toLocaleString("en-IN");
@@ -303,7 +324,7 @@ function renderMenu() {
   const m = S.menu;
   v.innerHTML = `<h1>Menu</h1><p class="note" style="margin:-4px 0 14px">The same menu every day. Add, change or remove dishes any time.</p>
     <div class="list">
-      ${m.items.map((it, i) => `<div class="edit"><div style="display:flex;gap:10px;align-items:flex-end"><label class="f" style="flex:1">Dish<input type="text" data-i="${i}" data-k="name" value="${esc(it.name)}" placeholder="Dish name"></label><button class="x" data-del="${i}" aria-label="Remove ${esc(it.name || "dish")}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg></button></div>
+      ${m.items.map((it, i) => `<div class="edit"><div style="display:flex;gap:10px;align-items:flex-end">${menuItem(it.id) ? dishPic(it, i) : ""}<label class="f" style="flex:1">Dish<input type="text" data-i="${i}" data-k="name" value="${esc(it.name)}" placeholder="Dish name"></label><button class="x" data-del="${i}" aria-label="Remove ${esc(it.name || "dish")}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg></button></div>
         </div>`).join("")}
       <button class="btn" id="addDish" type="button">+ Add a dish</button>
       <p class="note">Everyone can see and change the menu.</p>
@@ -379,6 +400,7 @@ document.addEventListener("click", async e => {
   }
 });
 function confirmRm(id) { return window.confirm(`Remove ${personName(id)}? Their past orders stay.`); }
+document.addEventListener("change", e => { if (e.target.dataset && e.target.dataset.snap) { const f = e.target.files && e.target.files[0]; savePhoto(e.target.dataset.snap, f); e.target.value = ""; } });
 document.addEventListener("change", e => { if (e.target.id === "who") { e.target.blur(); if (e.target.value) setMe(e.target.value); else { S.me = null; store.set("tiffin.me", ""); render(); } } });
 document.addEventListener("input", e => {
   const el = e.target;
@@ -429,6 +451,7 @@ db.doc("tiffin/settings").onSnapshot(s => {
   S.settings = s.exists ? s.data() : { cur: "₹" };
   ready();
 }, e => setStatus("Could not load settings."));
+db.collection("dishpics").onSnapshot(s => { S.pics = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); render(); }, e => console.warn("dish photos", e));
 db.collection("audit").recent("at", 200, s => { S.audit = s.docs.map(d => ({ id: d.id, ...d.data() })); S.auditErr = ""; if (S.tab === "setup") render(); },
   e => { S.auditErr = e && e.code === "permission-denied" ? "History isn't switched on in the database yet." : "Couldn't load history."; if (S.tab === "setup") render(); });
 db.doc("club/roster").onSnapshot(s => {
