@@ -21,8 +21,15 @@ async function firestore() {
     delete: () => fire(F.deleteDoc(r)),
     onSnapshot: (next, err) => F.onSnapshot(r, s => next(snap(s)), err),
   });
+  // All-or-nothing read-then-write. Needs a connection, so it fails fast when offline.
+  const tx = fn => F.runTransaction(fs, async t => fn({
+    get: async p => { const x = await t.get(F.doc(fs, p)); return x.exists() ? x.data() : null; },
+    set: (p, d) => t.set(F.doc(fs, p), d),
+    update: (p, d) => t.set(F.doc(fs, p), d, { merge: true }),
+  }));
   return {
     demo: false,
+    tx,
     doc: path => doc(F.doc(fs, path)),
     collection: path => ({
       doc: id => doc(F.doc(fs, path, id)),
@@ -46,8 +53,14 @@ function memory(seed) {
     delete: async () => { store.delete(path); notify(path); },
     onSnapshot: next => { const s = { match: p => p === path, fire: () => next(snap(path, path.split("/").pop())) }; subs.add(s); setTimeout(s.fire); return () => subs.delete(s); },
   });
+  const tx = async fn => fn({
+    get: async p => store.has(p) ? clone(store.get(p)) : null,
+    set: (p, d) => { store.set(p, clone(d)); notify(p); },
+    update: (p, d) => { store.set(p, merge(store.get(p), clone(d))); notify(p); },
+  });
   return {
     demo: true,
+    tx,
     doc,
     collection: path => ({
       doc: id => doc(path + "/" + id),

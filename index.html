@@ -22,7 +22,7 @@ html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--ivory);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,sans-serif}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer}
-.wrap{max-width:560px;margin:0 auto;padding:0 16px calc(180px + env(safe-area-inset-bottom))}
+.wrap{max-width:560px;margin:0 auto;padding:0 16px calc(260px + env(safe-area-inset-bottom))}
 .serif{font-family:Fraunces,Georgia,serif}
 header{display:flex;align-items:center;justify-content:space-between;padding:12px 0 4px}
 .back{display:flex;align-items:center;gap:2px;min-height:44px;text-decoration:none;color:var(--ink)}
@@ -79,6 +79,11 @@ input[type=text],input[type=number],input[type=time],select{min-height:48px;padd
 .empty{margin-top:20px;padding:28px 20px;text-align:center;background:var(--card);border:1px dashed #D9D2C1;border-radius:18px;color:var(--muted)}
 .bar{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:rgba(247,244,236,.96);border-top:1px solid var(--line);backdrop-filter:blur(8px)}
 .bar .in{max-width:560px;margin:0 auto}
+.asme{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:#4C5A52;margin:0 4px 8px}
+.asme b{color:#1C2420}
+.asme button{border:0;background:none;color:#7A5A1E;font:600 14px Inter,system-ui,sans-serif;text-decoration:underline;min-height:36px;padding:0 4px}
+.unplaced{background:#F6ECD8;color:#5A4214;border:1px solid #E3C27E;border-radius:12px;padding:10px 12px;font-size:14px;font-weight:600;margin-bottom:8px}
+.unplaced[hidden]{display:none}
 .cta{width:100%;min-height:54px;border:0;border-radius:16px;background:var(--green);color:var(--ivory);font-size:17px;font-weight:600;display:flex;align-items:center;justify-content:space-between;padding:0 20px}
 .cta.center{justify-content:center}
 .cta:disabled{background:#9FB2A7}
@@ -166,8 +171,9 @@ const TINTS = [["#F6ECD8", "#E3B04B", "#4E8A5E"], ["#EEF0E4", "#D9A441", "#7A5A1
 const PHOTOS = { "idli (2)": "idli", "idli": "idli", "vada (1)": "vada", "vada": "vada", "medu vada": "vada", "idli vada": "idli-vada", "masala dosa": "masala-dosa", "plain dosa": "plain-dosa", "set dosa": "set-dosa", "upma": "upma", "kesari bath": "kesari-bath", "bisi bele bath": "bisi-bele-bath", "filter coffee": "filter-coffee", "black coffee": "black-coffee" };
 // A photo someone took in the app (dishpics/{dishId}) wins, then the stock photo, then the drawn bowl.
 // The picture is a button: tapping it opens the camera, and the shot is saved for everyone straight away.
-const dishPic = (it, i) => { const own = S.pics[it.id] && S.pics[it.id].img, f = PHOTOS[String(it.name || "").trim().toLowerCase()];
+const dishPic = (it, i, edit) => { const own = S.pics[it.id] && S.pics[it.id].img, f = PHOTOS[String(it.name || "").trim().toLowerCase()];
   const inner = own ? `<img class="pic" src="${esc(own)}" alt="" width="72" height="72" decoding="async">` : f ? `<img class="pic" src="img/dishes/${f}.jpg" alt="" width="72" height="72" loading="lazy" decoding="async">` : bowl(i);
+  if (!edit) return `<span class="snap">${inner}</span>`;
   return `<label class="snap" aria-label="Take a new photo of ${esc(it.name)}">${inner}<span class="cam" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span><input type="file" accept="image/*" capture="environment" data-snap="${esc(it.id)}" hidden></label>`; };
 async function savePhoto(id, file) {
   const it = menuItem(id); if (!it || !file) return;
@@ -223,11 +229,11 @@ function audit(action, text, data) {
 const itemsText = its => Object.entries(its || {}).filter(([, q]) => q > 0).map(([id, q]) => { const it = menuItem(id); return (it ? it.name : "Removed dish") + (q > 1 ? ` × ${q}` : ""); }).join(", ") || "nothing";
 const hasPrice = p => p !== "" && p !== null && p !== undefined && !isNaN(p);
 const priceText = p => hasPrice(p) ? money(p) : "price not set";
-const menuText = its => sorted(its).map(i => i.name + (i.split ? " (can split)" : "")).join(", ") || "no dishes";
+const menuText = its => sorted(its).map(i => i.name).join(", ") || "no dishes";
 // The club's usual South Indian menu (names only), used until someone saves the Menu tab.
 const CLUB_MENU = ["Idli (2)", "Vada (1)", "Idli vada", "Masala dosa", "Plain dosa", "Set dosa", "Upma", "Kesari bath", "Bisi bele bath", "Filter coffee", "Black coffee"];
 const usualMenu = () => { const u = S.settings && S.settings.usual; return u && Object.keys(u).length ? sorted(u).map(i => ({ ...i, price: hasPrice(i.price) ? i.price : "" }))
-  : CLUB_MENU.map((name, n) => ({ id: "m" + (n + 1), name, desc: "", price: "", split: /coffee/i.test(name) })); };
+  : CLUB_MENU.map((name, n) => ({ id: "m" + (n + 1), name, desc: "", price: "" })); };
 const APP_NAMES = { shuttle: "Shuttle", canteen: "Canteen" };
 const whenText = ms => new Date(ms).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 // One standing menu, the same every day (tiffin/settings.usual). Orders keep the dish names they were placed with.
@@ -284,14 +290,37 @@ function kotMessage(k, at) {
   return [`*KOT #${k}* · ${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]} · ${timeText(at)}`, HR, "```QTY  ITEM\n" + table + "```", shared ? `_Shared: ${shared}_` : "", HR, "*Who ordered*",
     ...t.rows.map(r => `• ${personName(r.id)}: ${r.text}${r.note ? ` _(${r.note})_` : ""}`), HR, `*Total:* ${t.n} ${t.n === 1 ? "item" : "items"} · ${t.rows.length} ${t.rows.length === 1 ? "person" : "people"}`, "Thank you! 🏸"].filter(x => x !== "").join("\n");
 }
-async function markSent(k, at) {
-  const t = tally(0);
-  for (const o of S.orders.filter(hasCurrent)) {
-    const d = docOf(o), shared = {}; Object.entries(d.shared || {}).forEach(([gid, g]) => { shared[gid] = g && !g.off && !g.kot ? { ...g, kot: k } : g; });
-    await db.doc(`days/${S.date}/orders/${o.id}`).set({ ...d, items: {}, lines: {}, note: "", shared, sent: { ...(d.sent || {}), [k]: { items: d.items || {}, lines: d.lines || linesFor(d.items || {}), note: d.note || "", at } } });
-  }
-  await db.doc(`days/${S.date}`).update({ items: {}, kots: { [k]: { at, by: S.me || "" } } });
-  audit("kot.send", `Sent KOT #${k} for ${nice(S.date)}: ${dishOrder(t.counts).map(id => `${dishName(id)} × ${t.counts[id]}`).join(", ")}`, { date: S.date, kot: k, people: t.rows.map(r => r.id) });
+// What goes in a KOT, frozen at the moment the message is made.
+const kotSnap = () => S.orders.filter(hasCurrent).map(o => { const its = Object.fromEntries(Object.entries(o.items || {}).filter(([, q]) => q > 0));
+  return { id: o.id, items: its, lines: { ...linesFor(its), ...Object.fromEntries(Object.entries(o.lines || {}).filter(([id]) => its[id] && !menuItem(id))) }, note: o.note || "", gids: curShares(o).map(g => g.gid) }; });
+const dayPath = () => `days/${S.date}`;
+// Only one phone at a time can send a KOT. Returns a reason when this phone can't.
+async function claimKot(k, at) {
+  return db.tx(async t => {
+    const day = (await t.get(dayPath())) || {}, s = day.sending;
+    if (day.kots && day.kots[k]) return `KOT #${k} was already sent by ${personName(day.kots[k].by) || "someone"}. Check the Orders tab.`;
+    if (s && s.by !== (S.me || "") && at - s.at < 180000) return `${personName(s.by) || "Someone"} is sending KOT #${k} right now.`;
+    t.update(dayPath(), { items: {}, sending: { k, by: S.me || "", at } });
+    return "";
+  });
+}
+const releaseKot = () => db.doc(dayPath()).update({ items: {}, sending: null });
+async function markSent(k, at, snap) {
+  await db.tx(async t => {
+    const day = (await t.get(dayPath())) || {};
+    if (day.kots && day.kots[k]) throw new Error("already sent");
+    const cur = {}; for (const x of snap) cur[x.id] = await t.get(`days/${S.date}/orders/${x.id}`);
+    for (const x of snap) {
+      const d = cur[x.id] || { person: x.id, items: {}, lines: {}, note: "", paid: false }, left = {};
+      Object.entries(d.items || {}).forEach(([id, q]) => { const r = q - (x.items[id] || 0); if (r > 0) left[id] = r; });
+      const shared = {}; Object.entries(d.shared || {}).forEach(([gid, g]) => { shared[gid] = g && x.gids.includes(gid) ? { ...g, kot: k } : g; });
+      const lines = Object.fromEntries(Object.entries({ ...(d.lines || {}), ...linesFor(left) }).filter(([id]) => left[id]));
+      t.set(`days/${S.date}/orders/${x.id}`, { ...d, items: left, lines, note: (d.note || "") === x.note ? "" : d.note || "", shared, sent: { ...(d.sent || {}), [k]: { items: x.items, lines: x.lines, note: x.note, at } } });
+    }
+    t.update(dayPath(), { items: {}, sending: null, kots: { [k]: { at, by: S.me || "" } } });
+  });
+  const c = {}; snap.forEach(x => Object.entries(x.items).forEach(([id, q]) => { c[id] = (c[id] || 0) + q; }));
+  audit("kot.send", `Sent KOT #${k} for ${nice(S.date)}: ${dishOrder(c).map(id => `${dishName(id)} × ${c[id]}`).join(", ") || "shared cups"}`, { date: S.date, kot: k, people: snap.map(x => x.id) });
 }
 async function reopenKot(k) {
   for (const o of S.orders) {
@@ -315,13 +344,30 @@ async function dropShare(g) {
 }
 
 // ---------- data ----------
+// The draft is the full set of my items not sent yet. It's kept on this phone until placed,
+// and loses whatever a KOT locks in the meantime so nothing gets ordered twice.
+const sentKeys = o => Object.keys((o && o.sent) || {});
+const posOf = d => Object.fromEntries(Object.entries(d || {}).filter(([, q]) => q > 0));
+function keepDraft() { store.set("tiffin.draft", S.dirty && S.me ? JSON.stringify({ date: S.date, me: S.me, draft: posOf(S.draft), note: S.note || "", base: sentKeys(myOrder()) }) : ""); }
+function minusLocked(d, o, base) { sentKeys(o).filter(k => !base.includes(k)).forEach(k => Object.entries(o.sent[k].items || {}).forEach(([id, q]) => { d[id] = Math.max(0, (d[id] || 0) - q); })); return posOf(d); }
+function syncDraft() {
+  const o = myOrder();
+  if (S.dirty) { const base = S.draftBase || [], had = JSON.stringify(posOf(S.draft)); S.draft = minusLocked({ ...S.draft }, o, base); S.draftBase = sentKeys(o); if (JSON.stringify(S.draft) !== had) toast("Some of your items just went to the cook. Your list is updated."); keepDraft(); return; }
+  S.draft = o ? { ...o.items } : {}; S.note = o ? o.note || "" : ""; S.draftBase = sentKeys(o);
+  let sd = null; try { sd = JSON.parse(store.get("tiffin.draft") || "null"); } catch (e) {}
+  if (sd && sd.date === S.date && sd.me === S.me) {
+    const d = minusLocked({ ...sd.draft }, o, sd.base || []);
+    if (JSON.stringify(d) !== JSON.stringify(posOf(S.draft)) || (sd.note || "") !== S.note) { S.draft = d; S.note = sd.note || ""; S.dirty = true; S.draftBase = sentKeys(o); }
+    else store.set("tiffin.draft", "");
+  }
+}
 function watchDay() {
   unsubDay(); unsubOrders();
   S.day = undefined; S.orders = []; S.dirty = false; S.menu = null;
   unsubDay = db.doc(`days/${S.date}`).onSnapshot(s => { S.day = s.exists ? s.data() : null; render(); }, e => setStatus("Could not load the menu."));
   unsubOrders = db.collection(`days/${S.date}/orders`).onSnapshot(s => {
     S.orders = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(o => Object.values(o.items || {}).some(q => q > 0) || sharesOf(o).length || Object.keys(o.sent || {}).length);
-    if (!S.dirty) { const o = myOrder(); S.draft = o ? { ...o.items } : {}; S.note = o ? o.note || "" : ""; }
+    syncDraft();
     render();
   }, e => setStatus("Could not load orders."));
 }
@@ -354,7 +400,7 @@ function hero(title) {
 function shareRow(it, q, open, mine) {
   const mineShares = curShares(mine).filter(g => g.dish === it.id);
   const lines = mineShares.map(g => `<div class="shared"><span>${esc(FRAC[g.of])} cup with ${esc(withText(g, S.me))}</span>${open ? `<button class="x" data-unshare="${esc(g.gid)}" aria-label="Stop sharing this cup"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ""}</div>`).join("");
-  const offer = it.split && open && S.me && q > 0 ? `<div class="splitq"><span>Share a cup?</span><div class="seg"><button data-share="${esc(it.id)}" data-of="2">1 by 2</button><button data-share="${esc(it.id)}" data-of="3">1 by 3</button></div></div>` : "";
+  const offer = "";
   return lines || offer ? `<div class="sharebox">${lines}${offer}</div>` : "";
 }
 function renderShareSheet() {
@@ -381,7 +427,7 @@ function renderOrder() {
   let count = 0, total = 0;
   const list = items().map((it, i) => {
     const q = S.draft[it.id] || 0; count += q; total += q * (hasPrice(it.price) ? it.price : 0);
-    return `<div class="item">${dishPic(it, i)}<div class="info"><span class="name">${esc(it.name)}</span>
+    return `<div class="item">${dishPic(it, i, false)}<div class="info"><span class="name">${esc(it.name)}</span>
       <div class="foot"><span></span>
       ${open ? `<div class="step"><button data-dec="${it.id}" aria-label="Remove one ${esc(it.name)}" ${q ? "" : "disabled"}>−</button><span>${q}</span><button data-inc="${it.id}" aria-label="Add one ${esc(it.name)}">+</button></div>` : (q ? `<span class="chip ok">× ${q}</span>` : "")}
       </div>${shareRow(it, q, open, mine)}</div></div>`;
@@ -396,7 +442,9 @@ function renderOrder() {
     ${pay}</div>`;
   if (!open) act.innerHTML = mine ? `<button class="cta center" disabled>Your order: ${count} ${count === 1 ? "item" : "items"}</button>` : `<button class="cta center" disabled>Orders are closed for this day</button>`;
   else if (!S.me) act.innerHTML = `<button class="cta center gold" id="pickMe">Pick your name to order</button>`;
-  else act.innerHTML = `<button class="cta" id="place" ${count ? "" : "disabled"}><span>${count} ${count === 1 ? "item" : "items"}</span><span>${hasCurrent(mine) ? (S.dirty ? "Update order" : "Order placed ✓") : sentMine.length ? `Add to KOT #${kotNo()}` : "Place order"}</span></button>`;
+  else act.innerHTML = `<div class="asme"><span>Ordering as <b>${esc(personName(S.me))}</b></span><button type="button" id="switchMe">Not you?</button></div>
+    <div class="unplaced" id="unplaced" ${S.dirty ? "" : "hidden"}>Not placed yet. Tap the button below to send it in.</div>
+    <button class="cta" id="place" ${count ? "" : "disabled"}><span>${count} ${count === 1 ? "item" : "items"}</span><span>${hasCurrent(mine) ? (S.dirty ? "Update order" : "Order placed ✓") : sentMine.length ? `Add to KOT #${kotNo()}` : "Place order"}</span></button>`;
 }
 
 function renderOrders() {
@@ -432,8 +480,7 @@ function renderMenu() {
   const m = S.menu;
   v.innerHTML = `<h1>Menu</h1><p class="note" style="margin:-4px 0 14px">The same menu every day. Add, change or remove dishes any time.</p>
     <div class="list">
-      ${m.items.map((it, i) => `<div class="edit"><div style="display:flex;gap:10px;align-items:flex-end">${menuItem(it.id) ? dishPic(it, i) : ""}<label class="f" style="flex:1">Dish<input type="text" data-i="${i}" data-k="name" value="${esc(it.name)}" placeholder="Dish name"></label><button class="x" data-del="${i}" aria-label="Remove ${esc(it.name || "dish")}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg></button></div>
-        <label class="chk"><input type="checkbox" data-i="${i}" data-k="split" ${it.split ? "checked" : ""}> Allow split (1 by 2 / 1 by 3)</label>
+      ${m.items.map((it, i) => `<div class="edit"><div style="display:flex;gap:10px;align-items:flex-end">${menuItem(it.id) ? dishPic(it, i, true) : ""}<label class="f" style="flex:1">Dish<input type="text" data-i="${i}" data-k="name" value="${esc(it.name)}" placeholder="Dish name"></label><button class="x" data-del="${i}" aria-label="Remove ${esc(it.name || "dish")}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg></button></div>
         </div>`).join("")}
       <button class="btn" id="addDish" type="button">+ Add a dish</button>
       <p class="note">Everyone can see and change the menu.</p>
@@ -469,14 +516,14 @@ function pickMe() {
     <div style="display:flex;gap:10px"><input type="text" id="meNew" placeholder="Not listed? Type your name" maxlength="30" aria-label="Your name"><button class="btn green" id="meAdd">Add</button></div>
     <button class="btn" id="meClose" style="width:100%;margin-top:12px">Close</button></div></div>`;
 }
-function setMe(id) { S.me = id; store.set("tiffin.me", id); S.dirty = false; const o = myOrder(); S.draft = o ? { ...o.items } : {}; S.note = o ? o.note || "" : ""; $("#layer").innerHTML = ""; render(); }
+function setMe(id) { if (id !== S.me) store.set("tiffin.draft", ""); S.me = id; store.set("tiffin.me", id); S.dirty = false; const o = myOrder(); S.draft = o ? { ...o.items } : {}; S.note = o ? o.note || "" : ""; $("#layer").innerHTML = ""; render(); }
 
 // ---------- events ----------
 document.addEventListener("click", async e => {
   const t = e.target.closest("button,a"); if (!t) return;
   const d = t.dataset;
   if (d.date) { S.date = d.date; watchDay(); render(); return; }
-  if (d.inc || d.dec) { const id = d.inc || d.dec; S.draft[id] = Math.max(0, (S.draft[id] || 0) + (d.inc ? 1 : -1)); S.dirty = true; render(); return; }
+  if (d.inc || d.dec) { const id = d.inc || d.dec; S.draft[id] = Math.max(0, (S.draft[id] || 0) + (d.inc ? 1 : -1)); S.dirty = true; keepDraft(); render(); return; }
   if (d.me) { setMe(d.me); return; }
   if (d.share) { S.sharing = { dish: d.share, of: Number(d.of) || 2, with: [] }; renderShareSheet(); return; }
   if (d.shof) { S.sharing.of = Number(d.shof); S.sharing.with = S.sharing.with.slice(0, S.sharing.of - 1); renderShareSheet(); return; }
@@ -488,7 +535,7 @@ document.addEventListener("click", async e => {
   if (d.rm) { if (confirmRm(d.rm)) { audit("player.remove", `Removed player ${personName(d.rm)}`, { player: d.rm }); db.doc("club/roster").update({ players: { [d.rm]: { removed: true } } }); } return; }
   if (t.id === "auditMore") { S.showAudit += 50; render(); return; }
   switch (t.id) {
-    case "meBtn": case "pickMe": pickMe(); break;
+    case "meBtn": case "pickMe": case "switchMe": pickMe(); break;
     case "meClose": $("#layer").innerHTML = ""; break;
     case "shareClose": S.sharing = null; renderShareSheet(); break;
     case "shareDone": {
@@ -509,17 +556,17 @@ document.addEventListener("click", async e => {
       if (!isOpen()) { toast("Orders are closed for this day."); return; }
       const had = myOrder(), note = ($("#note") && $("#note").value.trim()) || "";
       if ($("#note")) $("#note").blur();
-      S.dirty = false; S.note = note;
+      S.dirty = false; S.note = note; keepDraft();
       if (!hasCurrent(had)) audit("order.add", `${personName(S.me)} ordered for ${nice(S.date)}: ${itemsText(it)}${note ? ` (${note})` : ""}`, { date: S.date, person: S.me, items: it, note });
       else audit("order.edit", `${personName(S.me)} changed the order for ${nice(S.date)}: ${itemsText(had.items)}${had.note ? ` (${had.note})` : ""} → ${itemsText(it)}${note ? ` (${note})` : ""}`, { date: S.date, person: S.me, before: { items: had.items, note: had.note || "" }, after: { items: it, note } });
       await db.doc(`days/${S.date}/orders/${S.me}`).set({ person: S.me, items: it, lines: linesFor(it), note, at: Date.now(), ...keepOf(had) });
       render(); toast(hasCurrent(had) ? "Order updated" : "Order placed"); break;
     }
-    case "cancel": if (!window.confirm("Cancel your " + (Object.keys((myOrder() || {}).sent || {}).length ? "new items" : "order") + " for " + nice(S.date) + "? Anything already sent to the cook stays.")) return; { const had = myOrder(); if (had) audit("order.delete", `${personName(S.me)} cancelled the order for ${nice(S.date)}: ${itemsText(had.items)}`, { date: S.date, person: S.me, items: had.items, note: had.note || "", paid: !!had.paid }); } { const had = myOrder(); for (const g of curShares(had)) await dropShare(g); } S.dirty = false; S.draft = {}; S.note = "";
+    case "cancel": if (!window.confirm("Cancel your " + (Object.keys((myOrder() || {}).sent || {}).length ? "new items" : "order") + " for " + nice(S.date) + "? Anything already sent to the cook stays.")) return; S.dirty = false; store.set("tiffin.draft", ""); { const had = myOrder(); if (had) audit("order.delete", `${personName(S.me)} cancelled the order for ${nice(S.date)}: ${itemsText(had.items)}`, { date: S.date, person: S.me, items: had.items, note: had.note || "", paid: !!had.paid }); } { const had = myOrder(); for (const g of curShares(had)) await dropShare(g); } S.dirty = false; S.draft = {}; S.note = "";
       { const had = myOrder(); if (had && Object.keys(had.sent || {}).length) await db.doc(`days/${S.date}/orders/${S.me}`).set({ ...docOf(had), items: {}, lines: {}, note: "" }); else await db.doc(`days/${S.date}/orders/${S.me}`).delete(); } render(); toast("Order cancelled"); break;
     case "share": share(); break;
     case "toggleClose": audit(isOpen() ? "day.close" : "day.reopen", `${isOpen() ? "Closed" : "Reopened"} orders for ${nice(S.date)}`, { date: S.date }); db.doc(`days/${S.date}`).update({ items: {}, closed: isOpen() }); break;
-    case "addDish": S.menu.items.push({ id: uid(), name: "", desc: "", price: "", split: false }); render(); break;
+    case "addDish": S.menu.items.push({ id: uid(), name: "", desc: "", price: "" }); render(); break;
     case "saveMenu": saveMenu(); break;
     case "addPerson": { const n = $("#newName").value.trim(); if (!n) return; $("#newName").value = ""; $("#newName").blur(); addPlayer(uid(), n); toast(`Added ${n}`); break; }
     case "saveSetup": { const upi = $("#upi").value.trim();
@@ -532,14 +579,14 @@ document.addEventListener("change", e => { if (e.target.dataset && e.target.data
 document.addEventListener("change", e => { if (e.target.id === "who") { e.target.blur(); if (e.target.value) setMe(e.target.value); else { S.me = null; store.set("tiffin.me", ""); render(); } } });
 document.addEventListener("input", e => {
   const el = e.target;
-  if (el.id === "note") { S.note = el.value; S.dirty = true; const b = $("#place"); if (b && myOrder()) b.lastElementChild.textContent = `Update order · ${b.lastElementChild.textContent.split("·").pop().trim()}`; }
+  if (el.id === "note") { S.note = el.value; S.dirty = true; keepDraft(); const w = $("#unplaced"); if (w) w.hidden = false; const b = $("#place"); if (b && hasCurrent(myOrder())) b.lastElementChild.textContent = "Update order"; }
   if (S.menu && el.dataset.m) S.menu[el.dataset.m] = el.value;
   if (S.menu && el.dataset.i !== undefined) { const it = S.menu.items[Number(el.dataset.i)]; it[el.dataset.k] = el.dataset.k === "split" ? el.checked : el.dataset.k === "price" ? (el.value === "" ? "" : Number(el.value)) : el.value; }
 });
 function saveMenu() {
   const m = S.menu, list = m.items.filter(i => String(i.name).trim());
   if (!list.length) { toast("Add at least one dish."); return; }
-  const itemsObj = Object.fromEntries(list.map((i, n) => [i.id, { name: String(i.name).trim(), split: !!i.split, order: n + 1 }]));
+  const itemsObj = Object.fromEntries(list.map((i, n) => [i.id, { name: String(i.name).trim(), order: n + 1 }]));
   const before = menuText(S.settings.usual || {}), after = menuText(itemsObj);
   if (before !== after) audit("menu.edit", `Changed the menu: ${before} → ${after}`, { before: S.settings.usual || null, after: itemsObj });
   db.doc("tiffin/settings").set({ ...S.settings, usual: itemsObj }); // replace, so removed dishes leave the menu
@@ -547,14 +594,18 @@ function saveMenu() {
   S.menu = null; toast("Menu saved"); render();
 }
 async function share() {
-  const k = kotNo(), at = Date.now(), text = kotMessage(k, at);
   if (!tally(0).n) return;
+  if (!navigator.onLine) { toast("You're offline. Send the KOT when you're back online."); return; }
+  const k = kotNo(), at = Date.now(), text = kotMessage(k, at), snap = kotSnap();
+  let why; try { why = await claimKot(k, at); } catch (e) { console.error(e); toast("Couldn't reach the database. Try again."); return; }
+  if (why) { toast(why); return; }
   let shared = false;
-  try { if (navigator.share) { await navigator.share({ text }); shared = true; } } catch (e) { if (e.name === "AbortError") return; }
+  try { if (navigator.share) { await navigator.share({ text }); shared = true; } } catch (e) { if (e.name === "AbortError") { releaseKot(); return; } }
   if (!shared) { try { await navigator.clipboard.writeText(text); toast("Copied. Paste it in WhatsApp."); } catch (e) { window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank"); } }
   setTimeout(async () => {
-    if (!window.confirm(`Did you send KOT #${k} to the cook?\n\nYes locks it. Anything ordered after this goes in KOT #${k + 1}.`)) return;
-    await markSent(k, at); toast(`KOT #${k} sent and locked`);
+    if (!window.confirm(`Did you send KOT #${k} to the cook?\n\nYes locks what was in the message. Anything ordered after it goes in KOT #${k + 1}.`)) { releaseKot(); return; }
+    try { await markSent(k, at, snap); toast(`KOT #${k} sent and locked`); }
+    catch (e) { console.error(e); releaseKot(); toast(`Couldn't lock KOT #${k}. Check your connection, then tap Send again.`); }
   }, 300);
 }
 document.addEventListener("click", e => { if (e.target.id === "sheet") $("#layer").innerHTML = ""; });
