@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Tiffin · 3apes.club</title>
-<meta name="description" content="Order the group's lunch boxes before the cut-off.">
+<title>Canteen · 3apes.club</title>
+<meta name="description" content="Order lunch from the canteen before the cut-off.">
 <meta name="theme-color" content="#1F4D3A">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Tiffin">
+<meta name="apple-mobile-web-app-title" content="Canteen">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -110,7 +110,7 @@ input[type=text],input[type=number],input[type=time]{min-height:48px;padding:0 1
   <header>
     <a class="back" href="https://3apes.club" aria-label="Back to 3apes.club">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
-      <span><small>3apes.club</small><b>Tiffin</b></span>
+      <span><small>3apes.club</small><b>Canteen</b></span>
     </a>
     <button class="me" id="meBtn" type="button"></button>
   </header>
@@ -119,7 +119,7 @@ input[type=text],input[type=number],input[type=time]{min-height:48px;padding:0 1
   <main id="view"></main>
 </div>
 <div class="bar"><div class="in"><div id="action"></div>
-  <nav class="tabs" aria-label="Tiffin sections">
+  <nav class="tabs" aria-label="Canteen sections">
     <a href="#order" data-tab="order"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 10h14l-1 9H6z"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/></svg>Order</a>
     <a href="#orders" data-tab="orders"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Orders</a>
     <a href="#menu" data-tab="menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Menu</a>
@@ -222,7 +222,7 @@ function hero(title) {
   const open = S.day && isOpen();
   const when = !S.day ? "No menu yet" : S.day.closed ? "Orders closed" : open ? `Order by ${t12(S.day.cutoff)} · ${timeLeft()}` : `Cut-off ${t12(S.day.cutoff)} has passed`;
   return `<section class="hero"><div class="t"><div class="eyebrow">${esc(WDL[dateOf(S.date).getDay()])} lunch</div><h1>${title}</h1><span class="when"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${esc(when)}</span></div>
-  <svg width="110" height="130" viewBox="0 0 120 140" aria-hidden="true" style="flex:none"><path d="M42 26c0-12 36-12 36 0" fill="none" stroke="#7A5A1E" stroke-width="4" stroke-linecap="round"/><rect x="48" y="24" width="24" height="106" rx="4" fill="none" stroke="#7A5A1E" stroke-width="3"/><rect x="22" y="34" width="76" height="28" rx="11" fill="#E3B04B" stroke="#7A5A1E" stroke-width="3"/><rect x="22" y="65" width="76" height="28" rx="11" fill="#fff" stroke="#7A5A1E" stroke-width="3"/><rect x="22" y="96" width="76" height="28" rx="11" fill="#E3B04B" stroke="#7A5A1E" stroke-width="3"/></svg></section>`;
+  <svg width="110" height="130" viewBox="0 0 120 140" aria-hidden="true" style="flex:none"><path d="M18 104h84" stroke="#7A5A1E" stroke-width="4" stroke-linecap="round"/><path d="M24 100a36 36 0 0 1 72 0z" fill="#E3B04B" stroke="#7A5A1E" stroke-width="3" stroke-linejoin="round"/><circle cx="60" cy="60" r="6" fill="#fff" stroke="#7A5A1E" stroke-width="3"/><path d="M40 86a18 18 0 0 1 11-14" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M14 118h92" stroke="#7A5A1E" stroke-width="2" stroke-dasharray="3 5"/></svg></section>`;
 }
 
 function renderOrder() {
@@ -242,8 +242,8 @@ function renderOrder() {
       </div></div></div>`;
   }).join("");
   const s = S.settings;
-  const pay = mine && s.upi && !mine.paid ? `<div class="pay"><span>Pay ${money(orderTotal(mine))} to the organiser</span><a class="btn green" href="upi://pay?pa=${encodeURIComponent(s.upi)}&pn=${encodeURIComponent("Tiffin")}&am=${orderTotal(mine)}&cu=INR&tn=${encodeURIComponent("Tiffin " + S.date)}">Pay by UPI</a></div>` : mine && mine.paid ? `<div class="pay"><span>Paid. Thank you!</span></div>` : "";
-  v.innerHTML = hero(open ? "What's in the box today" : "Today's box") + dayChips() + `<div class="list">${list}
+  const pay = mine && s.upi && !mine.paid ? `<div class="pay"><span>Pay ${money(orderTotal(mine))} to the organiser</span><a class="btn green" href="upi://pay?pa=${encodeURIComponent(s.upi)}&pn=${encodeURIComponent("3apes Canteen")}&am=${orderTotal(mine)}&cu=INR&tn=${encodeURIComponent("Canteen " + S.date)}">Pay by UPI</a></div>` : mine && mine.paid ? `<div class="pay"><span>Paid. Thank you!</span></div>` : "";
+  v.innerHTML = hero(open ? "What's on the menu today" : "Today's order") + dayChips() + `<div class="list">${list}
     ${open ? `<label class="f">Note for the cook<input type="text" id="note" value="${esc(S.note)}" placeholder="Less spicy, no onion…" maxlength="120"></label>` : S.note ? `<p class="note">Your note: ${esc(S.note)}</p>` : ""}
     ${mine && open ? `<button class="btn danger" id="cancel" type="button">Cancel my order</button>` : ""}
     ${pay}</div>`;
@@ -299,7 +299,7 @@ function renderSetup() {
     <section class="sec"><h2>Payments</h2><label class="f">Organiser's UPI ID<input type="text" id="upi" value="${esc(s.upi || "")}" placeholder="name@okhdfcbank" autocapitalize="off"></label>
       <label class="f">Usual cut-off time<input type="time" id="defCut" value="${esc(s.cutoff || "10:30")}"></label>
       <button class="btn green" id="saveSetup" type="button">Save</button></section>
-    <section class="sec"><p class="note">Tip: on iPhone, tap Share then Add to Home Screen to open Tiffin like an app.</p></section>`;
+    <section class="sec"><p class="note">Tip: on iPhone, tap Share then Add to Home Screen to open Canteen like an app.</p></section>`;
   $("#action").innerHTML = "";
 }
 
@@ -373,7 +373,7 @@ async function copyPrev() {
 async function share() {
   const counts = {}; let total = 0;
   S.orders.forEach(o => { Object.entries(o.items).forEach(([id, q]) => counts[id] = (counts[id] || 0) + q); total += orderTotal(o); });
-  const lines = [`Tiffin for ${nice(S.date)}`, ...items().filter(it => counts[it.id]).map(it => `${it.name} × ${counts[it.id]}`), "",
+  const lines = [`Canteen order for ${nice(S.date)}`, ...items().filter(it => counts[it.id]).map(it => `${it.name} × ${counts[it.id]}`), "",
     ...S.orders.map(o => `${personName(o.id)}: ${orderText(o)}${o.note ? ` (${o.note})` : ""}`), "", `Total ${money(total)}`];
   const text = lines.join("\n");
   try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e.name === "AbortError") return; }

@@ -1,7 +1,7 @@
 {
-  "name": "3apes Tiffin",
-  "short_name": "Tiffin",
-  "description": "Order the group's lunch boxes before the cut-off.",
+  "name": "3apes Canteen",
+  "short_name": "Canteen",
+  "description": "Order lunch from the canteen before the cut-off.",
   "start_url": "./#order",
   "scope": "./",
   "display": "standalone",
