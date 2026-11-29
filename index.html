@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Canteen · 3apes.club</title>
-<meta name="description" content="Order lunch from the canteen before the cut-off.">
+<meta name="description" content="Order from the club canteen together.">
 <meta name="theme-color" content="#1F4D3A">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -151,13 +151,12 @@ const bowl = i => { const [bg, food, dot] = TINTS[i % TINTS.length]; return `<sv
 // ---------- demo data (only used before the database is connected) ----------
 const today = keyOf(new Date());
 const SEED = {
-  "tiffin/settings": { cur: "₹", cutoff: "10:30", upi: "" },
+  "tiffin/settings": { cur: "₹", upi: "", usual: {
+    i1: { name: "Idli (2)", desc: "", price: 30, order: 1 },
+    i2: { name: "Masala dosa", desc: "", price: 60, order: 2 },
+    i3: { name: "Filter coffee", desc: "", price: 20, order: 3 },
+    i4: { name: "Kesari bath", desc: "", price: "", order: 4 } } },
   "club/roster": { players: { a: { name: "Arjun", order: 1 }, p: { name: "Priya", order: 2 }, r: { name: "Rahul", order: 3 }, m: { name: "Meera", order: 4 }, k: { name: "Kiran", order: 5 }, v: { name: "Vikram", order: 6 } } },
-  [`days/${today}`]: { cutoff: "23:59", closed: false, items: {
-    i1: { name: "Veg thali", desc: "Rice, dal, two sabzi, three chapati, salad", price: 120, order: 1 },
-    i2: { name: "Chapati & dal", desc: "Four chapati with dal tadka", price: 80, order: 2 },
-    i3: { name: "Curd rice", desc: "With pickle and papad", price: 70, order: 3 },
-    i4: { name: "Paneer add-on", desc: "A bowl of paneer butter masala", price: 40, order: 4 } } },
   [`days/${today}/orders/a`]: { person: "a", items: { i1: 1, i4: 1 }, note: "No onion", paid: false, at: Date.now() },
   [`days/${today}/orders/p`]: { person: "p", items: { i3: 1 }, note: "", paid: true, at: Date.now() },
   [`days/${today}/orders/r`]: { person: "r", items: { i1: 1, i3: 1 }, note: "", paid: true, at: Date.now() },
@@ -185,7 +184,7 @@ function audit(action, text, data) {
   if (data !== undefined) e.data = JSON.parse(JSON.stringify(data));
   if (db) db.collection("audit").doc(uid()).set(e);
 }
-const itemsText = its => Object.entries(its || {}).filter(([, q]) => q > 0).map(([id, q]) => { const it = S.day && S.day.items && S.day.items[id]; return (it ? it.name : "Removed dish") + (q > 1 ? ` × ${q}` : ""); }).join(", ") || "nothing";
+const itemsText = its => Object.entries(its || {}).filter(([, q]) => q > 0).map(([id, q]) => { const it = menuItem(id); return (it ? it.name : "Removed dish") + (q > 1 ? ` × ${q}` : ""); }).join(", ") || "nothing";
 const hasPrice = p => p !== "" && p !== null && p !== undefined && !isNaN(p);
 const priceText = p => hasPrice(p) ? money(p) : "price not set";
 const menuText = its => sorted(its).map(i => `${i.name} ${priceText(i.price)}`).join(", ") || "no dishes";
@@ -195,23 +194,16 @@ const usualMenu = () => { const u = S.settings && S.settings.usual; return u && 
   : CLUB_MENU.map((name, n) => ({ id: "m" + (n + 1), name, desc: "", price: "" })); };
 const APP_NAMES = { shuttle: "Shuttle", canteen: "Canteen" };
 const whenText = ms => new Date(ms).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
-const items = () => sorted(S.day && S.day.items);
+// One standing menu, the same every day (tiffin/settings.usual). Orders keep the name and price they were placed at.
+const items = () => usualMenu().filter(i => String(i.name || "").trim());
+const menuItem = id => items().find(i => i.id === id);
+const lineOf = (o, id) => { const l = o.lines && o.lines[id], m = menuItem(id); return { name: (m && m.name) || (l && l.name) || "Removed dish", price: l && hasPrice(l.price) ? l.price : m && hasPrice(m.price) ? m.price : 0 }; };
+const linesFor = its => Object.fromEntries(Object.keys(its).map(id => { const m = menuItem(id); return [id, { name: m ? m.name : "Removed dish", price: m && hasPrice(m.price) ? Number(m.price) : null }]; }));
 const myOrder = () => S.orders.find(o => o.id === S.me);
-function isOpen() {
-  if (!S.day || S.day.closed) return false;
-  const [h, m] = (S.day.cutoff || "23:59").split(":").map(Number);
-  const c = dateOf(S.date); c.setHours(h, m, 0, 0);
-  return Date.now() < c.getTime();
-}
-function timeLeft() {
-  const [h, m] = (S.day.cutoff || "23:59").split(":").map(Number);
-  const c = dateOf(S.date); c.setHours(h, m, 0, 0);
-  const mins = Math.floor((c - Date.now()) / 60000);
-  if (mins >= 60 * 24) return `${Math.floor(mins / 1440)} d left`;
-  return mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} m left` : `${mins} m left`;
-}
-const orderTotal = o => Object.entries(o.items || {}).reduce((t, [id, q]) => t + q * ((S.day && S.day.items && S.day.items[id] && S.day.items[id].price) || 0), 0);
-const orderText = o => Object.entries(o.items || {}).filter(([, q]) => q > 0).map(([id, q]) => { const it = S.day && S.day.items && S.day.items[id]; return (it ? it.name : "Removed dish") + (q > 1 ? ` × ${q}` : ""); }).join(", ");
+// No cut-off time: a day is open for orders until someone closes it.
+const isOpen = () => !(S.day && S.day.closed);
+const orderTotal = o => Object.entries(o.items || {}).reduce((t, [id, q]) => t + q * lineOf(o, id).price, 0);
+const orderText = o => Object.entries(o.items || {}).filter(([, q]) => q > 0).map(([id, q]) => lineOf(o, id).name + (q > 1 ? ` × ${q}` : "")).join(", ");
 
 // ---------- data ----------
 function watchDay() {
@@ -245,35 +237,34 @@ function dayChips() {
   return `<div class="days" aria-label="Choose a day">${out.map(k => { const d = dateOf(k); return `<button class="day${k === S.date ? " on" : ""}" data-date="${k}" aria-pressed="${k === S.date}"><span style="font-weight:600">${k === today ? "Today" : WD[d.getDay()]}</span><small>${d.getDate()} ${MON[d.getMonth()]}</small></button>`; }).join("")}</div>`;
 }
 function hero(title) {
-  const open = S.day && isOpen();
-  const when = !S.day ? "No menu yet" : S.day.closed ? "Orders closed" : open ? `Order by ${t12(S.day.cutoff)} · ${timeLeft()}` : `Cut-off ${t12(S.day.cutoff)} has passed`;
-  return `<section class="hero"><div class="t"><div class="eyebrow">${esc(WDL[dateOf(S.date).getDay()])} lunch</div><h1>${title}</h1><span class="when"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${esc(when)}</span></div>
+  const when = isOpen() ? "Open for orders" : "Orders closed";
+  return `<section class="hero"><div class="t"><div class="eyebrow">${esc(nice(S.date))}</div><h1>${title}</h1><span class="when"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${esc(when)}</span></div>
   <svg width="110" height="130" viewBox="0 0 120 140" aria-hidden="true" style="flex:none"><path d="M18 104h84" stroke="#7A5A1E" stroke-width="4" stroke-linecap="round"/><path d="M24 100a36 36 0 0 1 72 0z" fill="#E3B04B" stroke="#7A5A1E" stroke-width="3" stroke-linejoin="round"/><circle cx="60" cy="60" r="6" fill="#fff" stroke="#7A5A1E" stroke-width="3"/><path d="M40 86a18 18 0 0 1 11-14" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M14 118h92" stroke="#7A5A1E" stroke-width="2" stroke-dasharray="3 5"/></svg></section>`;
 }
 
 function renderOrder() {
   const v = $("#view"), act = $("#action");
   if (S.day === undefined) { v.innerHTML = hero("Loading…") + dayChips(); act.innerHTML = ""; return; }
-  if (!S.day || !items().length) {
-    v.innerHTML = hero("No menu yet") + dayChips() + `<div class="empty">The organiser hasn't added a menu for ${esc(nice(S.date))}.<br><br><a class="btn green" href="#menu">Add the menu</a></div>`;
+  if (!items().length) {
+    v.innerHTML = hero("No menu yet") + dayChips() + `<div class="empty">The menu is empty.<br><br><a class="btn green" href="#menu">Add dishes</a></div>`;
     act.innerHTML = ""; return;
   }
   const open = isOpen(), mine = myOrder();
   let count = 0, total = 0;
   const list = items().map((it, i) => {
     const q = S.draft[it.id] || 0; count += q; total += q * (hasPrice(it.price) ? it.price : 0);
-    return `<div class="item">${bowl(i)}<div class="info"><span class="name">${esc(it.name)}</span>${it.desc ? `<span class="desc">${esc(it.desc)}</span>` : ""}
+    return `<div class="item">${bowl(i)}<div class="info"><span class="name">${esc(it.name)}</span>
       <div class="foot"><span class="price">${hasPrice(it.price) ? money(it.price) : "Price to be set"}</span>
       ${open ? `<div class="step"><button data-dec="${it.id}" aria-label="Remove one ${esc(it.name)}" ${q ? "" : "disabled"}>−</button><span>${q}</span><button data-inc="${it.id}" aria-label="Add one ${esc(it.name)}">+</button></div>` : (q ? `<span class="chip ok">× ${q}</span>` : "")}
       </div></div></div>`;
   }).join("");
   const s = S.settings;
   const pay = mine && s.upi && !mine.paid ? `<div class="pay"><span>Pay ${money(orderTotal(mine))} to the organiser</span><a class="btn green" href="upi://pay?pa=${encodeURIComponent(s.upi)}&pn=${encodeURIComponent("3apes Canteen")}&am=${orderTotal(mine)}&cu=INR&tn=${encodeURIComponent("Canteen " + S.date)}">Pay by UPI</a></div>` : mine && mine.paid ? `<div class="pay"><span>Paid. Thank you!</span></div>` : "";
-  v.innerHTML = hero(open ? "What's on the menu today" : "Today's order") + dayChips() + `<div class="list">${list}
+  v.innerHTML = hero(open ? "What's on the menu" : "Your order") + dayChips() + `<div class="list">${list}
     ${open ? `<label class="f">Note for the cook<input type="text" id="note" value="${esc(S.note)}" placeholder="Less spicy, no onion…" maxlength="120"></label>` : S.note ? `<p class="note">Your note: ${esc(S.note)}</p>` : ""}
     ${mine && open ? `<button class="btn danger" id="cancel" type="button">Cancel my order</button>` : ""}
     ${pay}</div>`;
-  if (!open) act.innerHTML = mine ? `<button class="cta center" disabled>Your order: ${count} ${count === 1 ? "item" : "items"} · ${money(total)}</button>` : `<button class="cta center" disabled>Orders are closed for this day</button>`;
+  if (!open) act.innerHTML = mine ? `<button class="cta center" disabled>Your order: ${count} ${count === 1 ? "item" : "items"} · ${money(orderTotal(mine))}</button>` : `<button class="cta center" disabled>Orders are closed for this day</button>`;
   else if (!S.me) act.innerHTML = `<button class="cta center gold" id="pickMe">Pick your name to order</button>`;
   else act.innerHTML = `<button class="cta" id="place" ${count ? "" : "disabled"}><span>${count} ${count === 1 ? "item" : "items"}</span><span>${mine ? (S.dirty ? "Update order" : "Order placed ✓") : "Place order"} · ${money(total)}</span></button>`;
 }
@@ -282,37 +273,36 @@ function renderOrders() {
   const v = $("#view"), act = $("#action");
   act.innerHTML = "";
   if (S.day === undefined) { v.innerHTML = dayChips(); return; }
-  if (!S.day || !items().length) { v.innerHTML = `<h1>Orders</h1>` + dayChips() + `<div class="empty">No menu for ${esc(nice(S.date))} yet.<br><br><a class="btn green" href="#menu">Add the menu</a></div>`; return; }
+  if (!items().length && !S.orders.length) { v.innerHTML = `<h1>Orders</h1>` + dayChips() + `<div class="empty">The menu is empty.<br><br><a class="btn green" href="#menu">Add dishes</a></div>`; return; }
   const counts = {}; let n = 0, total = 0, collect = 0;
   S.orders.forEach(o => { Object.entries(o.items).forEach(([id, q]) => { counts[id] = (counts[id] || 0) + q; n += q; }); const t = orderTotal(o); total += t; if (!o.paid) collect += t; });
-  const tiles = items().filter(it => counts[it.id]).map(it => `<div class="tile"><b>${counts[it.id]}</b><span>${esc(it.name)}</span></div>`).join("") || `<p style="margin:0;color:#D9E4DC">No orders yet.</p>`;
+  const nameOfDish = id => { const m = menuItem(id); if (m) return m.name; const o = S.orders.find(x => x.lines && x.lines[id]); return o ? o.lines[id].name : "Removed dish"; };
+  const dishIds = [...items().map(i => i.id), ...Object.keys(counts).filter(id => !menuItem(id))];
+  const tiles = dishIds.filter(id => counts[id]).map(id => `<div class="tile"><b>${counts[id]}</b><span>${esc(nameOfDish(id))}</span></div>`).join("") || `<p style="margin:0;color:#D9E4DC">No orders yet.</p>`;
   const rows = S.orders.slice().sort(byPerson).map(o => `<button class="row" data-paid="${esc(o.id)}" aria-label="${esc(personName(o.id))}, ${o.paid ? "paid. Tap to mark not paid" : "not paid. Tap to mark paid"}">
       <span class="av">${esc(personName(o.id).charAt(0).toUpperCase())}</span>
       <span class="grow"><span style="font-weight:500">${esc(personName(o.id))}</span><small>${esc(orderText(o))}${o.note ? ` · “${esc(o.note)}”` : ""}</small></span>
       <span class="right"><span style="font-weight:600">${money(orderTotal(o))}</span><span class="chip ${o.paid ? "ok" : "due"}">${o.paid ? "Paid" : "Due"}</span></span></button>`).join("");
   v.innerHTML = `<h1>Orders for ${esc(nice(S.date))}</h1>` + dayChips() + `
-    <section class="dark"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="eyebrow">Send to the cook</span><span style="font-size:13px;color:#BFD1C4">${S.day.closed ? "Closed" : "Closes " + esc(t12(S.day.cutoff))}</span></div>
+    <section class="dark"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="eyebrow">Send to the cook</span><span style="font-size:13px;color:#BFD1C4">${isOpen() ? "Open" : "Closed"}</span></div>
       <div class="tiles">${tiles}</div>
       <div class="sum"><span>${S.orders.length} ${S.orders.length === 1 ? "person" : "people"} · ${n} ${n === 1 ? "item" : "items"}</span><b>${money(total)}</b></div>
       <button class="cta gold center" id="share" ${S.orders.length ? "" : "disabled"}>Share order on WhatsApp</button></section>
     <section class="sec"><div class="sechead"><h2>Who ordered</h2><span>${money(collect)} to collect</span></div>
       ${S.orders.length ? `<div class="card">${rows}</div><p class="note" style="padding:0 4px">Tap a name to mark them paid.</p>` : `<div class="empty">Nobody has ordered yet.</div>`}</section>
-    <section class="sec grid2"><a class="btn" href="#menu">Edit menu</a><button class="btn green" id="toggleClose">${S.day.closed ? "Reopen orders" : "Close orders now"}</button></section>`;
+    <section class="sec grid2"><a class="btn" href="#menu">Edit menu</a><button class="btn green" id="toggleClose">${isOpen() ? "Close orders now" : "Reopen orders"}</button></section>`;
 }
 
 function renderMenu() {
   const v = $("#view");
-  if (S.day === undefined) { v.innerHTML = dayChips(); $("#action").innerHTML = ""; return; }
-  if (!S.menu) S.menu = { cutoff: (S.day && S.day.cutoff) || S.settings.cutoff || "10:30", items: S.day ? items().map(i => ({ ...i, price: hasPrice(i.price) ? i.price : "" })) : usualMenu(), fresh: !S.day };
+  if (!S.menu) S.menu = { items: usualMenu() };
   const m = S.menu;
-  v.innerHTML = `<h1>Menu for ${esc(nice(S.date))}</h1>` + dayChips() + `
+  v.innerHTML = `<h1>Menu</h1><p class="note" style="margin:-4px 0 14px">The same menu every day. Add, change or remove dishes any time.</p>
     <div class="list">
-      <label class="f">Order cut-off time<input type="time" data-m="cutoff" value="${esc(m.cutoff)}"></label>
-      ${m.items.map((it, i) => `<div class="edit"><div style="display:flex;gap:10px;align-items:flex-end"><label class="f" style="flex:1">Dish<input type="text" data-i="${i}" data-k="name" value="${esc(it.name)}" placeholder="Veg thali"></label><button class="x" data-del="${i}" aria-label="Remove ${esc(it.name || "dish")}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg></button></div>
-        <div class="two"><label class="f">What's in it<input type="text" data-i="${i}" data-k="desc" value="${esc(it.desc || "")}" placeholder="Rice, dal, two sabzi"></label><label class="f">Price (${esc(cur())})<input type="number" inputmode="numeric" min="0" data-i="${i}" data-k="price" value="${esc(it.price ?? "")}"></label></div></div>`).join("")}
+      ${m.items.map((it, i) => `<div class="edit"><div style="display:flex;gap:10px;align-items:flex-end"><label class="f" style="flex:1">Dish<input type="text" data-i="${i}" data-k="name" value="${esc(it.name)}" placeholder="Dish name"></label><button class="x" data-del="${i}" aria-label="Remove ${esc(it.name || "dish")}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg></button></div>
+        <label class="f">Price (${esc(cur())})<input type="number" inputmode="numeric" min="0" data-i="${i}" data-k="price" value="${esc(it.price ?? "")}" placeholder="Not set yet"></label></div>`).join("")}
       <button class="btn" id="addDish" type="button">+ Add a dish</button>
-      ${m.fresh ? `<p class="note">Filled in with the usual menu. Add prices, remove anything that isn't on, then save.</p><button class="btn" id="copyPrev" type="button">Copy the last day's menu instead</button>` : ""}
-      <p class="note">Everyone can see and change the menu. Changing prices updates orders already placed.</p>
+      <p class="note">Everyone can see and change the menu. Orders already placed keep the price they were placed at.</p>
     </div>`;
   $("#action").innerHTML = `<button class="cta center" id="saveMenu">Save menu</button>`;
 }
@@ -323,7 +313,7 @@ function renderSetup() {
     <section class="sec"><h2>People</h2><p class="note" style="margin:4px 0 10px">One list for the whole club, shared with Shuttle Split.</p><div class="card">${people().map(p => `<div class="row"><span class="av">${esc(p.name.charAt(0).toUpperCase())}</span><span class="grow"><span style="font-weight:500">${esc(p.name)}${p.id === S.me ? " (you)" : ""}</span></span><button class="x" data-rm="${p.id}" aria-label="Remove ${esc(p.name)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("") || `<p class="note" style="padding:14px 16px">No one yet.</p>`}</div>
       <div style="display:flex;gap:10px"><input type="text" id="newName" placeholder="Add a name" maxlength="30" aria-label="New person's name"><button class="btn green" id="addPerson" type="button">Add</button></div></section>
     <section class="sec"><h2>Payments</h2><label class="f">Organiser's UPI ID<input type="text" id="upi" value="${esc(s.upi || "")}" placeholder="name@okhdfcbank" autocapitalize="off"></label>
-      <label class="f">Usual cut-off time<input type="time" id="defCut" value="${esc(s.cutoff || "10:30")}"></label>
+      
       <button class="btn green" id="saveSetup" type="button">Save</button></section>
     <section class="sec"><h2>History</h2><p class="note" style="margin:4px 0 10px">Every change made in the club's apps, newest first. Nothing here can be edited or deleted.</p>
       <label class="f">Who is using this phone?<select id="who"><option value="">Not set</option>${people().map(p => `<option value="${esc(p.id)}"${p.id === S.me ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
@@ -373,21 +363,18 @@ document.addEventListener("click", async e => {
       S.dirty = false; S.note = note;
       if (!had) audit("order.add", `${personName(S.me)} ordered for ${nice(S.date)}: ${itemsText(it)}${note ? ` (${note})` : ""}`, { date: S.date, person: S.me, items: it, note });
       else audit("order.edit", `${personName(S.me)} changed the order for ${nice(S.date)}: ${itemsText(had.items)}${had.note ? ` (${had.note})` : ""} → ${itemsText(it)}${note ? ` (${note})` : ""}`, { date: S.date, person: S.me, before: { items: had.items, note: had.note || "" }, after: { items: it, note } });
-      await db.doc(`days/${S.date}/orders/${S.me}`).set({ person: S.me, items: it, note, paid: (had && had.paid) || false, at: Date.now() });
+      await db.doc(`days/${S.date}/orders/${S.me}`).set({ person: S.me, items: it, lines: linesFor(it), note, paid: (had && had.paid) || false, at: Date.now() });
       render(); toast(had ? "Order updated" : "Order placed"); break;
     }
     case "cancel": if (!window.confirm("Cancel your order for " + nice(S.date) + "?")) return; { const had = myOrder(); if (had) audit("order.delete", `${personName(S.me)} cancelled the order for ${nice(S.date)}: ${itemsText(had.items)}`, { date: S.date, person: S.me, items: had.items, note: had.note || "", paid: !!had.paid }); } S.dirty = false; S.draft = {}; S.note = ""; await db.doc(`days/${S.date}/orders/${S.me}`).delete(); render(); toast("Order cancelled"); break;
     case "share": share(); break;
-    case "toggleClose": audit(S.day.closed ? "day.reopen" : "day.close", `${S.day.closed ? "Reopened" : "Closed"} orders for ${nice(S.date)}`, { date: S.date }); db.doc(`days/${S.date}`).update({ closed: !S.day.closed }); break;
+    case "toggleClose": audit(isOpen() ? "day.close" : "day.reopen", `${isOpen() ? "Closed" : "Reopened"} orders for ${nice(S.date)}`, { date: S.date }); db.doc(`days/${S.date}`).update({ items: {}, closed: isOpen() }); break;
     case "addDish": S.menu.items.push({ id: uid(), name: "", desc: "", price: "" }); render(); break;
-    case "copyPrev": await copyPrev(); break;
     case "saveMenu": saveMenu(); break;
     case "addPerson": { const n = $("#newName").value.trim(); if (!n) return; $("#newName").value = ""; $("#newName").blur(); addPlayer(uid(), n); toast(`Added ${n}`); break; }
-    case "saveSetup": { const upi = $("#upi").value.trim(), cutoff = $("#defCut").value || "10:30", ch = [];
-      if (upi !== (S.settings.upi || "")) ch.push(`organiser's UPI ID ${S.settings.upi || "none"} → ${upi || "none"}`);
-      if (cutoff !== (S.settings.cutoff || "10:30")) ch.push(`usual cut-off ${S.settings.cutoff || "10:30"} → ${cutoff}`);
-      if (ch.length) audit("settings.edit", "Changed " + ch.join(", "), { before: { upi: S.settings.upi || "", cutoff: S.settings.cutoff || "10:30" }, after: { upi, cutoff } }); }
-      db.doc("tiffin/settings").update({ upi: $("#upi").value.trim(), cutoff: $("#defCut").value || "10:30" }); document.activeElement.blur(); toast("Saved"); break;
+    case "saveSetup": { const upi = $("#upi").value.trim();
+      if (upi !== (S.settings.upi || "")) audit("settings.edit", `Changed organiser's UPI ID ${S.settings.upi || "none"} → ${upi || "none"}`, { before: S.settings.upi || "", after: upi });
+      db.doc("tiffin/settings").update({ upi }); } document.activeElement.blur(); toast("Saved"); break;
   }
 });
 function confirmRm(id) { return window.confirm(`Remove ${personName(id)}? Their past orders stay.`); }
@@ -401,23 +388,12 @@ document.addEventListener("input", e => {
 function saveMenu() {
   const m = S.menu, list = m.items.filter(i => String(i.name).trim());
   if (!list.length) { toast("Add at least one dish."); return; }
-  const itemsObj = Object.fromEntries(list.map((i, n) => [i.id, { name: String(i.name).trim(), desc: String(i.desc || "").trim(), price: hasPrice(i.price) ? Number(i.price) : null, order: n + 1 }]));
-  db.doc("tiffin/settings").set({ ...S.settings, usual: itemsObj }); // replace, so dropped dishes leave the usual menu too
-  const had = S.day && S.day.items && Object.keys(S.day.items).length ? S.day : null, after = `${menuText(itemsObj)}; cut-off ${m.cutoff || "10:30"}`;
-  if (!had) audit("menu.add", `Posted the menu for ${nice(S.date)}: ${after}`, { date: S.date, items: itemsObj, cutoff: m.cutoff || "10:30" });
-  else { const before = `${menuText(had.items)}; cut-off ${had.cutoff || "10:30"}`; if (before !== after) audit("menu.edit", `Edited the menu for ${nice(S.date)}: ${before} → ${after}`, { date: S.date, before: { items: had.items, cutoff: had.cutoff }, after: { items: itemsObj, cutoff: m.cutoff || "10:30" } }); }
-  db.doc(`days/${S.date}`).set({ items: itemsObj, cutoff: m.cutoff || "10:30", closed: (S.day && S.day.closed) || false });
+  const itemsObj = Object.fromEntries(list.map((i, n) => [i.id, { name: String(i.name).trim(), price: hasPrice(i.price) ? Number(i.price) : null, order: n + 1 }]));
+  const before = menuText(S.settings.usual || {}), after = menuText(itemsObj);
+  if (before !== after) audit("menu.edit", `Changed the menu: ${before} → ${after}`, { before: S.settings.usual || null, after: itemsObj });
+  db.doc("tiffin/settings").set({ ...S.settings, usual: itemsObj }); // replace, so removed dishes leave the menu
   document.activeElement && document.activeElement.blur && document.activeElement.blur();
-  S.menu = null; toast("Menu saved"); S.tab = "order"; location.hash = "order";
-}
-async function copyPrev() {
-  // Look back up to 14 days for the most recent menu.
-  for (let i = 1; i <= 14; i++) {
-    const d = dateOf(S.date); d.setDate(d.getDate() - i);
-    const data = await new Promise(res => { const u = db.doc(`days/${keyOf(d)}`).onSnapshot(s => { res(s.exists ? s.data() : null); setTimeout(() => u && u()); }); });
-    if (data && data.items && Object.keys(data.items).length) { S.menu.items = sorted(data.items).map(x => ({ ...x })); S.menu.cutoff = data.cutoff || S.menu.cutoff; render(); toast(`Copied from ${nice(keyOf(d))}`); return; }
-  }
-  toast("No menu in the last two weeks.");
+  S.menu = null; toast("Menu saved"); render();
 }
 async function share() {
   const counts = {}; let total = 0;
@@ -449,7 +425,7 @@ function checkMe() {
 let asked = false;
 const ready = () => { checkMe(); render(); if (!asked && S.settings && S.roster && !S.me && people().length) { asked = true; pickMe(); } };
 db.doc("tiffin/settings").onSnapshot(s => {
-  S.settings = s.exists ? s.data() : { cur: "₹", cutoff: "10:30" };
+  S.settings = s.exists ? s.data() : { cur: "₹" };
   ready();
 }, e => setStatus("Could not load settings."));
 db.collection("audit").recent("at", 200, s => { S.audit = s.docs.map(d => ({ id: d.id, ...d.data() })); S.auditErr = ""; if (S.tab === "setup") render(); },
