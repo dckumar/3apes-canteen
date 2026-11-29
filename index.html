@@ -171,7 +171,9 @@ const money = n => cur() + Number(n || 0).toLocaleString("en-IN");
 // Names come from the club-wide list (club/roster) shared with Shuttle Split and any future app.
 // Until that list exists, fall back to the old Canteen-only list in tiffin/settings.
 const roster = () => (S.roster && S.roster.players) || (S.settings && S.settings.people) || {};
-const people = () => sorted(roster()).filter(p => !p.removed);
+const byName = (a, b) => String(a || "").localeCompare(String(b || ""), undefined, { sensitivity: "base" });
+const people = () => sorted(roster()).filter(p => !p.removed).sort((a, b) => byName(a.name, b.name));
+const byPerson = (a, b) => byName(personName(a.id), personName(b.id));
 const personName = id => (roster()[id] && roster()[id].name) || (S.settings && S.settings.people && S.settings.people[id] && S.settings.people[id].name) || "Someone";
 const addPlayer = (id, name) => db.doc("club/roster").update({ players: { [id]: { name, order: Date.now() } } });
 const items = () => sorted(S.day && S.day.items);
@@ -265,7 +267,7 @@ function renderOrders() {
   const counts = {}; let n = 0, total = 0, collect = 0;
   S.orders.forEach(o => { Object.entries(o.items).forEach(([id, q]) => { counts[id] = (counts[id] || 0) + q; n += q; }); const t = orderTotal(o); total += t; if (!o.paid) collect += t; });
   const tiles = items().filter(it => counts[it.id]).map(it => `<div class="tile"><b>${counts[it.id]}</b><span>${esc(it.name)}</span></div>`).join("") || `<p style="margin:0;color:#D9E4DC">No orders yet.</p>`;
-  const rows = S.orders.slice().sort((a, b) => personName(a.id).localeCompare(personName(b.id))).map(o => `<button class="row" data-paid="${esc(o.id)}" aria-label="${esc(personName(o.id))}, ${o.paid ? "paid. Tap to mark not paid" : "not paid. Tap to mark paid"}">
+  const rows = S.orders.slice().sort(byPerson).map(o => `<button class="row" data-paid="${esc(o.id)}" aria-label="${esc(personName(o.id))}, ${o.paid ? "paid. Tap to mark not paid" : "not paid. Tap to mark paid"}">
       <span class="av">${esc(personName(o.id).charAt(0).toUpperCase())}</span>
       <span class="grow"><span style="font-weight:500">${esc(personName(o.id))}</span><small>${esc(orderText(o))}${o.note ? ` · “${esc(o.note)}”` : ""}</small></span>
       <span class="right"><span style="font-weight:600">${money(orderTotal(o))}</span><span class="chip ${o.paid ? "ok" : "due"}">${o.paid ? "Paid" : "Due"}</span></span></button>`).join("");
@@ -379,7 +381,7 @@ async function share() {
   const counts = {}; let total = 0;
   S.orders.forEach(o => { Object.entries(o.items).forEach(([id, q]) => counts[id] = (counts[id] || 0) + q); total += orderTotal(o); });
   const lines = [`Canteen order for ${nice(S.date)}`, ...items().filter(it => counts[it.id]).map(it => `${it.name} × ${counts[it.id]}`), "",
-    ...S.orders.map(o => `${personName(o.id)}: ${orderText(o)}${o.note ? ` (${o.note})` : ""}`), "", `Total ${money(total)}`];
+    ...S.orders.slice().sort(byPerson).map(o => `${personName(o.id)}: ${orderText(o)}${o.note ? ` (${o.note})` : ""}`), "", `Total ${money(total)}`];
   const text = lines.join("\n");
   try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e.name === "AbortError") return; }
   try { await navigator.clipboard.writeText(text); toast("Copied. Paste it in WhatsApp."); }
