@@ -51,6 +51,14 @@ h2{margin:0;font:500 22px/1.25 Fraunces,Georgia,serif}
 .snap{position:relative;flex:none;display:block;cursor:pointer;border-radius:14px}
 .snap>svg{display:block;border-radius:14px}
 .edit .snap .pic,.edit .snap>svg{width:52px;height:52px}
+.sharebox{display:grid;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid #F0ECE1}
+.splitq{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;color:#4C5A52}
+.seg{display:flex;gap:6px}.seg button{min-height:40px;padding:0 12px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;font-weight:600;font-size:14px;color:#1C2420;cursor:pointer}
+.seg.big{display:grid;grid-template-columns:1fr 1fr;margin-top:14px}.seg.big button{min-height:48px;font-size:15px}.seg button.on{background:#1F4D3A;border-color:#1F4D3A;color:#F7F4EC}
+.shared{display:flex;align-items:center;justify-content:space-between;background:#E9F0EA;color:#1F4D3A;border-radius:12px;padding:4px 4px 4px 12px;font-size:14px;font-weight:600;min-height:40px}
+.pick .pchip.on{background:#1F4D3A;color:#F7F4EC;border-color:#1F4D3A}
+.rec{display:grid;gap:4px;margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:14px}.rec b{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#7A5A1E}.rec small{color:#4C5A52}
+.chk{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:500;min-height:40px}.chk input{width:20px;height:20px;accent-color:#1F4D3A}
 .snap .cam{position:absolute;right:-4px;bottom:-4px;width:26px;height:26px;border-radius:13px;background:#1F4D3A;color:#F7F4EC;display:flex;align-items:center;justify-content:center;border:2px solid #fff}
 .item .pic{flex:none;width:72px;height:72px;border-radius:14px;object-fit:cover;background:var(--sand,#F6ECD8)}
 .item .info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
@@ -212,11 +220,11 @@ function audit(action, text, data) {
 const itemsText = its => Object.entries(its || {}).filter(([, q]) => q > 0).map(([id, q]) => { const it = menuItem(id); return (it ? it.name : "Removed dish") + (q > 1 ? ` × ${q}` : ""); }).join(", ") || "nothing";
 const hasPrice = p => p !== "" && p !== null && p !== undefined && !isNaN(p);
 const priceText = p => hasPrice(p) ? money(p) : "price not set";
-const menuText = its => sorted(its).map(i => i.name).join(", ") || "no dishes";
+const menuText = its => sorted(its).map(i => i.name + (i.split ? " (can split)" : "")).join(", ") || "no dishes";
 // The club's usual South Indian menu (names only), used until someone saves the Menu tab.
 const CLUB_MENU = ["Idli (2)", "Vada (1)", "Idli vada", "Masala dosa", "Plain dosa", "Set dosa", "Upma", "Kesari bath", "Bisi bele bath", "Filter coffee", "Black coffee"];
 const usualMenu = () => { const u = S.settings && S.settings.usual; return u && Object.keys(u).length ? sorted(u).map(i => ({ ...i, price: hasPrice(i.price) ? i.price : "" }))
-  : CLUB_MENU.map((name, n) => ({ id: "m" + (n + 1), name, desc: "", price: "" })); };
+  : CLUB_MENU.map((name, n) => ({ id: "m" + (n + 1), name, desc: "", price: "", split: /coffee/i.test(name) })); };
 const APP_NAMES = { shuttle: "Shuttle", canteen: "Canteen" };
 const whenText = ms => new Date(ms).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 // One standing menu, the same every day (tiffin/settings.usual). Orders keep the dish names they were placed with.
@@ -228,7 +236,22 @@ const myOrder = () => S.orders.find(o => o.id === S.me);
 // No cut-off time: a day is open for orders until someone closes it.
 const isOpen = () => !(S.day && S.day.closed);
 const orderTotal = o => Object.entries(o.items || {}).reduce((t, [id, q]) => t + q * lineOf(o, id).price, 0);
-const orderText = o => Object.entries(o.items || {}).filter(([, q]) => q > 0).map(([id, q]) => lineOf(o, id).name + (q > 1 ? ` × ${q}` : "")).join(", ");
+// Shared cups ("1 by 2", "1 by 3"): one cup split between 2 or 3 people. Each person's order holds the same
+// group under shared.{gid} = { dish, name, of, people, by }, and off: true once someone removes it.
+const FRAC = { 2: "½", 3: "⅓" };
+const sharesOf = o => Object.entries((o && o.shared) || {}).filter(([, g]) => g && !g.off && g.people).map(([gid, g]) => ({ ...g, gid }));
+const withText = (g, me) => (g.people || []).filter(p => p !== me).map(personName).join(" & ");
+const shareText = (g, me) => `${FRAC[g.of] || "Part of a"} ${(menuItem(g.dish) || {}).name || g.name || "drink"} (with ${withText(g, me)})`;
+const orderText = o => [...Object.entries(o.items || {}).filter(([, q]) => q > 0).map(([id, q]) => lineOf(o, id).name + (q > 1 ? ` × ${q}` : "")), ...sharesOf(o).map(g => shareText(g, o.id))].join(", ");
+// Every shared cup for this day, once each.
+const allShares = () => { const m = {}; S.orders.forEach(o => sharesOf(o).forEach(g => { m[g.gid] = g; })); return Object.values(m); };
+async function saveShare(g) {
+  for (const pid of g.people) await db.doc(`days/${S.date}/orders/${pid}`).update({ person: pid, items: {}, shared: { [g.gid]: g }, at: Date.now() });
+}
+async function dropShare(g) {
+  audit("share.remove", `Removed the shared ${(menuItem(g.dish) || {}).name || g.name} (${FRAC[g.of]} each) for ${g.people.map(personName).join(", ")} on ${nice(S.date)}`, { date: S.date, group: g.gid, people: g.people });
+  for (const pid of g.people) await db.doc(`days/${S.date}/orders/${pid}`).update({ items: {}, shared: { [g.gid]: { off: true } } });
+}
 
 // ---------- data ----------
 function watchDay() {
@@ -236,7 +259,7 @@ function watchDay() {
   S.day = undefined; S.orders = []; S.dirty = false; S.menu = null;
   unsubDay = db.doc(`days/${S.date}`).onSnapshot(s => { S.day = s.exists ? s.data() : null; render(); }, e => setStatus("Could not load the menu."));
   unsubOrders = db.collection(`days/${S.date}/orders`).onSnapshot(s => {
-    S.orders = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(o => Object.values(o.items || {}).some(q => q > 0));
+    S.orders = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(o => Object.values(o.items || {}).some(q => q > 0) || sharesOf(o).length);
     if (!S.dirty) { const o = myOrder(); S.draft = o ? { ...o.items } : {}; S.note = o ? o.note || "" : ""; }
     render();
   }, e => setStatus("Could not load orders."));
@@ -267,6 +290,25 @@ function hero(title) {
   <svg width="110" height="130" viewBox="0 0 120 140" aria-hidden="true" style="flex:none"><path d="M18 104h84" stroke="#7A5A1E" stroke-width="4" stroke-linecap="round"/><path d="M24 100a36 36 0 0 1 72 0z" fill="#E3B04B" stroke="#7A5A1E" stroke-width="3" stroke-linejoin="round"/><circle cx="60" cy="60" r="6" fill="#fff" stroke="#7A5A1E" stroke-width="3"/><path d="M40 86a18 18 0 0 1 11-14" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M14 118h92" stroke="#7A5A1E" stroke-width="2" stroke-dasharray="3 5"/></svg></section>`;
 }
 
+function shareRow(it, q, open, mine) {
+  const mineShares = sharesOf(mine).filter(g => g.dish === it.id);
+  const lines = mineShares.map(g => `<div class="shared"><span>${esc(FRAC[g.of])} cup with ${esc(withText(g, S.me))}</span>${open ? `<button class="x" data-unshare="${esc(g.gid)}" aria-label="Stop sharing this cup"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ""}</div>`).join("");
+  const offer = it.split && open && S.me && q > 0 ? `<div class="splitq"><span>Share a cup?</span><div class="seg"><button data-share="${esc(it.id)}" data-of="2">1 by 2</button><button data-share="${esc(it.id)}" data-of="3">1 by 3</button></div></div>` : "";
+  return lines || offer ? `<div class="sharebox">${lines}${offer}</div>` : "";
+}
+function renderShareSheet() {
+  const sh = S.sharing; if (!sh) { $("#layer").innerHTML = ""; return; }
+  const it = menuItem(sh.dish) || { name: "drink" }, need = sh.of - 1;
+  const chips = people().filter(p => p.id !== S.me).map(p => { const on = sh.with.includes(p.id); return `<button class="pchip${on ? " on" : ""}" data-shwith="${esc(p.id)}" aria-pressed="${on}">${esc(p.name)}</button>`; }).join("");
+  const rec = sh.with.length === need ? [S.me, ...sh.with].map(id => `<span>${esc(personName(id))} · ${FRAC[sh.of]} ${esc(it.name)}</span>`).join("") : "";
+  $("#layer").innerHTML = `<div class="sheet" id="sheet"><div class="p" role="dialog" aria-modal="true" aria-labelledby="sht"><h2 id="sht">Share your ${esc(it.name)}</h2><p class="note" style="margin-top:4px">One cup, split between you.</p>
+    <div class="seg big"><button data-shof="2" aria-pressed="${sh.of === 2}" class="${sh.of === 2 ? "on" : ""}">1 by 2</button><button data-shof="3" aria-pressed="${sh.of === 3}" class="${sh.of === 3 ? "on" : ""}">1 by 3</button></div>
+    <p style="margin:14px 0 8px;font-weight:600">Who are you sharing with? Pick ${need}</p>
+    <div class="pick">${chips}</div>
+    ${rec ? `<div class="rec"><b>What gets recorded</b>${rec}<small>The cook gets 1 cup. It shows on their orders too, and anyone sharing can remove it.</small></div>` : ""}
+    <button class="cta center" id="shareDone" ${sh.with.length === need ? "" : "disabled"} style="width:100%;margin-top:12px">Done</button>
+    <button class="btn" id="shareClose" style="width:100%;margin-top:10px">Cancel</button></div></div>`;
+}
 function renderOrder() {
   const v = $("#view"), act = $("#action");
   if (S.day === undefined) { v.innerHTML = hero("Loading…") + dayChips(); act.innerHTML = ""; return; }
@@ -281,7 +323,7 @@ function renderOrder() {
     return `<div class="item">${dishPic(it, i)}<div class="info"><span class="name">${esc(it.name)}</span>
       <div class="foot"><span></span>
       ${open ? `<div class="step"><button data-dec="${it.id}" aria-label="Remove one ${esc(it.name)}" ${q ? "" : "disabled"}>−</button><span>${q}</span><button data-inc="${it.id}" aria-label="Add one ${esc(it.name)}">+</button></div>` : (q ? `<span class="chip ok">× ${q}</span>` : "")}
-      </div></div></div>`;
+      </div>${shareRow(it, q, open, mine)}</div></div>`;
   }).join("");
   const s = S.settings;
   const pay = mine && mine.paid ? `<div class="pay"><span>Marked paid. Thank you!</span></div>` : "";
@@ -300,10 +342,11 @@ function renderOrders() {
   if (S.day === undefined) { v.innerHTML = dayChips(); return; }
   if (!items().length && !S.orders.length) { v.innerHTML = `<h1>Orders</h1>` + dayChips() + `<div class="empty">The menu is empty.<br><br><a class="btn green" href="#menu">Add dishes</a></div>`; return; }
   const counts = {}; let n = 0, total = 0, collect = 0;
-  S.orders.forEach(o => { Object.entries(o.items).forEach(([id, q]) => { counts[id] = (counts[id] || 0) + q; n += q; }); const t = orderTotal(o); total += t; if (!o.paid) collect += t; });
+  S.orders.forEach(o => { Object.entries(o.items || {}).forEach(([id, q]) => { counts[id] = (counts[id] || 0) + q; n += q; }); const t = orderTotal(o); total += t; if (!o.paid) collect += t; });
+  const shareCount = {}; allShares().forEach(g => { counts[g.dish] = (counts[g.dish] || 0) + 1; n += 1; (shareCount[g.dish] = shareCount[g.dish] || []).push(g.of === 2 ? "1 by 2" : "1 by 3"); });
   const nameOfDish = id => { const m = menuItem(id); if (m) return m.name; const o = S.orders.find(x => x.lines && x.lines[id]); return o ? o.lines[id].name : "Removed dish"; };
   const dishIds = [...items().map(i => i.id), ...Object.keys(counts).filter(id => !menuItem(id))];
-  const tiles = dishIds.filter(id => counts[id]).map(id => `<div class="tile"><b>${counts[id]}</b><span>${esc(nameOfDish(id))}</span></div>`).join("") || `<p style="margin:0;color:#D9E4DC">No orders yet.</p>`;
+  const tiles = dishIds.filter(id => counts[id]).map(id => `<div class="tile"><b>${counts[id]}</b><span>${esc(nameOfDish(id))}</span>${shareCount[id] ? `<small style="color:#BFD1C4">${esc(shareCount[id].join(" · "))}</small>` : ""}</div>`).join("") || `<p style="margin:0;color:#D9E4DC">No orders yet.</p>`;
   const rows = S.orders.slice().sort(byPerson).map(o => `<button class="row" data-paid="${esc(o.id)}" aria-label="${esc(personName(o.id))}, ${o.paid ? "paid. Tap to mark not paid" : "not paid. Tap to mark paid"}">
       <span class="av">${esc(personName(o.id).charAt(0).toUpperCase())}</span>
       <span class="grow"><span style="font-weight:500">${esc(personName(o.id))}</span><small>${esc(orderText(o))}${o.note ? ` · “${esc(o.note)}”` : ""}</small></span>
@@ -325,6 +368,7 @@ function renderMenu() {
   v.innerHTML = `<h1>Menu</h1><p class="note" style="margin:-4px 0 14px">The same menu every day. Add, change or remove dishes any time.</p>
     <div class="list">
       ${m.items.map((it, i) => `<div class="edit"><div style="display:flex;gap:10px;align-items:flex-end">${menuItem(it.id) ? dishPic(it, i) : ""}<label class="f" style="flex:1">Dish<input type="text" data-i="${i}" data-k="name" value="${esc(it.name)}" placeholder="Dish name"></label><button class="x" data-del="${i}" aria-label="Remove ${esc(it.name || "dish")}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg></button></div>
+        <label class="chk"><input type="checkbox" data-i="${i}" data-k="split" ${it.split ? "checked" : ""}> Allow split (1 by 2 / 1 by 3)</label>
         </div>`).join("")}
       <button class="btn" id="addDish" type="button">+ Add a dish</button>
       <p class="note">Everyone can see and change the menu.</p>
@@ -369,6 +413,10 @@ document.addEventListener("click", async e => {
   if (d.date) { S.date = d.date; watchDay(); render(); return; }
   if (d.inc || d.dec) { const id = d.inc || d.dec; S.draft[id] = Math.max(0, (S.draft[id] || 0) + (d.inc ? 1 : -1)); S.dirty = true; render(); return; }
   if (d.me) { setMe(d.me); return; }
+  if (d.share) { S.sharing = { dish: d.share, of: Number(d.of) || 2, with: [] }; renderShareSheet(); return; }
+  if (d.shof) { S.sharing.of = Number(d.shof); S.sharing.with = S.sharing.with.slice(0, S.sharing.of - 1); renderShareSheet(); return; }
+  if (d.shwith) { const w = S.sharing.with, need = S.sharing.of - 1; if (w.includes(d.shwith)) w.splice(w.indexOf(d.shwith), 1); else { if (w.length >= need) w.shift(); w.push(d.shwith); } renderShareSheet(); return; }
+  if (d.unshare) { const g = sharesOf(myOrder()).find(x => x.gid === d.unshare); if (g && window.confirm(`Stop sharing this ${(menuItem(g.dish) || {}).name || "cup"}? It comes off everyone's order.`)) { await dropShare(g); toast("Removed"); } return; }
   if (d.paid) { const o = S.orders.find(x => x.id === d.paid); audit(o.paid ? "order.unpaid" : "order.paid", `Marked ${personName(o.id)} ${o.paid ? "not paid" : "paid"} for ${nice(S.date)}`, { date: S.date, person: o.id, amount: orderTotal(o), paid: !o.paid }); db.doc(`days/${S.date}/orders/${o.id}`).update({ paid: !o.paid }); return; }
   if (d.del) { S.menu.items.splice(Number(d.del), 1); render(); return; }
   if (d.rm) { if (confirmRm(d.rm)) { audit("player.remove", `Removed player ${personName(d.rm)}`, { player: d.rm }); db.doc("club/roster").update({ players: { [d.rm]: { removed: true } } }); } return; }
@@ -376,6 +424,19 @@ document.addEventListener("click", async e => {
   switch (t.id) {
     case "meBtn": case "pickMe": pickMe(); break;
     case "meClose": $("#layer").innerHTML = ""; break;
+    case "shareClose": S.sharing = null; renderShareSheet(); break;
+    case "shareDone": {
+      const sh = S.sharing; if (!sh || sh.with.length !== sh.of - 1) return;
+      if (!isOpen()) { toast("Orders are closed for this day."); return; }
+      const it = menuItem(sh.dish), ppl = [S.me, ...sh.with], g = { gid: uid(), dish: sh.dish, name: it ? it.name : "drink", of: sh.of, people: ppl, by: S.me };
+      S.sharing = null; renderShareSheet();
+      // The shared cup takes the place of one of my full cups, and my order is saved with it.
+      S.draft[sh.dish] = Math.max(0, (S.draft[sh.dish] || 0) - 1);
+      const had = myOrder(), its = Object.fromEntries(Object.entries(S.draft).filter(([, q]) => q > 0)), note = S.note || "";
+      audit("share.add", `${personName(S.me)} shared a ${g.name} ${sh.of === 2 ? "1 by 2" : "1 by 3"} with ${sh.with.map(personName).join(" & ")} for ${nice(S.date)}`, { date: S.date, group: g.gid, dish: g.dish, of: g.of, people: ppl });
+      await db.doc(`days/${S.date}/orders/${S.me}`).set({ person: S.me, items: its, lines: linesFor(its), note, paid: (had && had.paid) || false, at: Date.now(), shared: { ...((had && had.shared) || {}), [g.gid]: g } });
+      await saveShare(g); S.dirty = false; render(); toast(`Sharing with ${sh.with.map(personName).join(" & ")}`); break;
+    }
     case "meAdd": { const n = $("#meNew").value.trim(); if (!n) return; const id = uid(); await addPlayer(id, n); setMe(id); break; }
     case "place": {
       const it = Object.fromEntries(Object.entries(S.draft).filter(([, q]) => q > 0));
@@ -385,13 +446,13 @@ document.addEventListener("click", async e => {
       S.dirty = false; S.note = note;
       if (!had) audit("order.add", `${personName(S.me)} ordered for ${nice(S.date)}: ${itemsText(it)}${note ? ` (${note})` : ""}`, { date: S.date, person: S.me, items: it, note });
       else audit("order.edit", `${personName(S.me)} changed the order for ${nice(S.date)}: ${itemsText(had.items)}${had.note ? ` (${had.note})` : ""} → ${itemsText(it)}${note ? ` (${note})` : ""}`, { date: S.date, person: S.me, before: { items: had.items, note: had.note || "" }, after: { items: it, note } });
-      await db.doc(`days/${S.date}/orders/${S.me}`).set({ person: S.me, items: it, lines: linesFor(it), note, paid: (had && had.paid) || false, at: Date.now() });
+      await db.doc(`days/${S.date}/orders/${S.me}`).set({ person: S.me, items: it, lines: linesFor(it), note, paid: (had && had.paid) || false, at: Date.now(), ...(had && had.shared ? { shared: had.shared } : {}) });
       render(); toast(had ? "Order updated" : "Order placed"); break;
     }
-    case "cancel": if (!window.confirm("Cancel your order for " + nice(S.date) + "?")) return; { const had = myOrder(); if (had) audit("order.delete", `${personName(S.me)} cancelled the order for ${nice(S.date)}: ${itemsText(had.items)}`, { date: S.date, person: S.me, items: had.items, note: had.note || "", paid: !!had.paid }); } S.dirty = false; S.draft = {}; S.note = ""; await db.doc(`days/${S.date}/orders/${S.me}`).delete(); render(); toast("Order cancelled"); break;
+    case "cancel": if (!window.confirm("Cancel your order for " + nice(S.date) + "?")) return; { const had = myOrder(); if (had) audit("order.delete", `${personName(S.me)} cancelled the order for ${nice(S.date)}: ${itemsText(had.items)}`, { date: S.date, person: S.me, items: had.items, note: had.note || "", paid: !!had.paid }); } { const had = myOrder(); for (const g of sharesOf(had)) await dropShare(g); } S.dirty = false; S.draft = {}; S.note = ""; await db.doc(`days/${S.date}/orders/${S.me}`).delete(); render(); toast("Order cancelled"); break;
     case "share": share(); break;
     case "toggleClose": audit(isOpen() ? "day.close" : "day.reopen", `${isOpen() ? "Closed" : "Reopened"} orders for ${nice(S.date)}`, { date: S.date }); db.doc(`days/${S.date}`).update({ items: {}, closed: isOpen() }); break;
-    case "addDish": S.menu.items.push({ id: uid(), name: "", desc: "", price: "" }); render(); break;
+    case "addDish": S.menu.items.push({ id: uid(), name: "", desc: "", price: "", split: false }); render(); break;
     case "saveMenu": saveMenu(); break;
     case "addPerson": { const n = $("#newName").value.trim(); if (!n) return; $("#newName").value = ""; $("#newName").blur(); addPlayer(uid(), n); toast(`Added ${n}`); break; }
     case "saveSetup": { const upi = $("#upi").value.trim();
@@ -406,12 +467,12 @@ document.addEventListener("input", e => {
   const el = e.target;
   if (el.id === "note") { S.note = el.value; S.dirty = true; const b = $("#place"); if (b && myOrder()) b.lastElementChild.textContent = `Update order · ${b.lastElementChild.textContent.split("·").pop().trim()}`; }
   if (S.menu && el.dataset.m) S.menu[el.dataset.m] = el.value;
-  if (S.menu && el.dataset.i !== undefined) { const it = S.menu.items[Number(el.dataset.i)]; it[el.dataset.k] = el.dataset.k === "price" ? (el.value === "" ? "" : Number(el.value)) : el.value; }
+  if (S.menu && el.dataset.i !== undefined) { const it = S.menu.items[Number(el.dataset.i)]; it[el.dataset.k] = el.dataset.k === "split" ? el.checked : el.dataset.k === "price" ? (el.value === "" ? "" : Number(el.value)) : el.value; }
 });
 function saveMenu() {
   const m = S.menu, list = m.items.filter(i => String(i.name).trim());
   if (!list.length) { toast("Add at least one dish."); return; }
-  const itemsObj = Object.fromEntries(list.map((i, n) => [i.id, { name: String(i.name).trim(), order: n + 1 }]));
+  const itemsObj = Object.fromEntries(list.map((i, n) => [i.id, { name: String(i.name).trim(), split: !!i.split, order: n + 1 }]));
   const before = menuText(S.settings.usual || {}), after = menuText(itemsObj);
   if (before !== after) audit("menu.edit", `Changed the menu: ${before} → ${after}`, { before: S.settings.usual || null, after: itemsObj });
   db.doc("tiffin/settings").set({ ...S.settings, usual: itemsObj }); // replace, so removed dishes leave the menu
@@ -420,8 +481,9 @@ function saveMenu() {
 }
 async function share() {
   const counts = {}; let total = 0;
-  S.orders.forEach(o => { Object.entries(o.items).forEach(([id, q]) => counts[id] = (counts[id] || 0) + q); total += orderTotal(o); });
-  const lines = [`Canteen order for ${nice(S.date)}`, ...items().filter(it => counts[it.id]).map(it => `${it.name} × ${counts[it.id]}`), "",
+  S.orders.forEach(o => { Object.entries(o.items || {}).forEach(([id, q]) => counts[id] = (counts[id] || 0) + q); total += orderTotal(o); });
+  const sc = {}; allShares().forEach(g => { counts[g.dish] = (counts[g.dish] || 0) + 1; (sc[g.dish] = sc[g.dish] || []).push(g.of === 2 ? "1 by 2" : "1 by 3"); });
+  const lines = [`Canteen order for ${nice(S.date)}`, ...items().filter(it => counts[it.id]).map(it => `${it.name} × ${counts[it.id]}${sc[it.id] ? ` (${sc[it.id].length} shared: ${sc[it.id].join(", ")})` : ""}`), "",
     ...S.orders.slice().sort(byPerson).map(o => `${personName(o.id)}: ${orderText(o)}${o.note ? ` (${o.note})` : ""}`)];
   const text = lines.join("\n");
   try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e.name === "AbortError") return; }
