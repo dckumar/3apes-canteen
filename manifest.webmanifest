@@ -1,7 +1,7 @@
 {
   "name": "3apes Canteen",
   "short_name": "Canteen",
-  "description": "Order lunch from the canteen before the cut-off.",
+  "description": "Order breakfast from the canteen.",
   "start_url": "./#order",
   "scope": "./",
   "display": "standalone",
