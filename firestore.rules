@@ -25,6 +25,15 @@ service cloud.firestore {
       allow create, update: if isAdmin() && request.resource.data.img is string && request.resource.data.img.size() < 400000
         && request.resource.data.img.matches('data:image/jpeg;base64,.*'); }
 
+    // Live courts (3apes.club/live): one doc per streaming phone, plus the WebRTC handshake for each viewer.
+    // Video goes phone to phone; nothing is stored or recorded here.
+    match /live/{court} { allow read, delete: if true;
+      allow create, update: if court.matches('^c[1-4]$') && request.resource.data.sid is string && request.resource.data.beat is number;
+      match /peers/{pid} { allow read, delete: if true;
+        allow create, update: if request.resource.data.sid is string && request.resource.data.offer is string && request.resource.data.offer.size() < 20000
+          && (!('answer' in request.resource.data) || (request.resource.data.answer is string && request.resource.data.answer.size() < 20000)); }
+    }
+
     // Canteen (canteen.3apes.club; paths keep the old tiffin names)
     match /tiffin/{id} { allow read: if true; allow write: if id == "settings" && isAdmin(); }
     match /days/{date} {
