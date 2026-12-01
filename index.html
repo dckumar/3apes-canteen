@@ -177,6 +177,7 @@ window.APES_ME = {
   }
 };
 </script>
+<script src="https://3apes.club/gate.js"></script>
 </head>
 <body>
 <div id="splash" aria-hidden="true"><img src="icons/splash.png" alt="" width="640" height="323"><span id="splashN">3</span></div>
@@ -221,6 +222,7 @@ window.APES_ME = {
 
 <script type="module">
 import { openDb, setStatus } from "./db.js";
+await window.APES_GATE; // signed in as an approved club player (see 3apes.club/gate.js)
 
 // ---------- helpers ----------
 const $ = s => document.querySelector(s);
