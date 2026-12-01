@@ -124,6 +124,14 @@ input[type=text],input[type=number],input[type=time],select{min-height:48px;padd
 .sheet .p{width:100%;max-width:560px;background:var(--ivory);border-radius:22px 22px 0 0;padding:22px 16px calc(22px + env(safe-area-inset-bottom));max-height:85vh;overflow:auto}
 .pick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
 .pick button{min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.amts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
+.amts button{min-height:48px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:16px;color:var(--ink)}
+.amts button.on{background:#1F4D3A;border-color:#1F4D3A;color:#F7F4EC}
+.tipgo{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.tipgo .apps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tipgo details summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--green);padding:6px 0}
+.qr{display:flex;justify-content:center;align-items:center;min-height:216px;margin-top:6px;padding:8px;background:#fff;border:1px solid var(--line);border-radius:14px;color:var(--muted);font-size:14px}
+.qr svg{width:200px;height:200px;display:block}
 .toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--ivory);padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;max-width:90vw}
 .pay{margin-top:14px;padding:14px 16px;border-radius:16px;background:var(--ok-bg);color:var(--green);display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:15px}
 </style>
@@ -265,7 +273,7 @@ const bowl = i => { const [bg, food, dot] = TINTS[i % TINTS.length]; return `<sv
 // ---------- demo data (only used before the database is connected) ----------
 const today = keyOf(new Date());
 const SEED = {
-  "tiffin/settings": { cur: "₹", upi: "", usual: {
+  "tiffin/settings": { cur: "₹", upi: "", waiters: { w1: { name: "Ravi", phone: "919845012345", upi: "ravi@okaxis" }, w2: { name: "Manju", phone: "919845054321" } }, usual: {
     i1: { name: "Idli (2)", order: 1 },
     i2: { name: "Masala dosa", order: 2 },
     i3: { name: "Filter coffee", order: 3 },
@@ -479,6 +487,48 @@ function shareRow(it, q, open, mine) {
   const offer = "";
   return lines || offer ? `<div class="sharebox">${lines}${offer}</div>` : "";
 }
+// ---------- tips ----------
+// A tip goes straight from the player's UPI app to the waiter's UPI ID. Canteen never touches the money.
+const validUpi = v => /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/.test(String(v || "").trim());
+const tippable = () => waiters().filter(w => validUpi(w.upi));
+const TIPS = [20, 50, 100, 200], TIP_MAX = 5000;
+const tipQuery = (w, amt) => new URLSearchParams({ pa: w.upi.trim(), pn: w.name, am: amt.toFixed(2), cu: "INR", tn: "Tip from 3 Apes" }).toString().replace(/\+/g, "%20");
+function tipCard() {
+  const ws = tippable(); if (!ws.length) return "";
+  return `<section class="sec"><h2>Tip a waiter</h2><p class="note" style="margin:4px 0 0">Pick who to thank. It opens your UPI app with their UPI ID filled in.</p>
+    <div class="pick">${ws.map(w => `<button type="button" data-tip="${esc(w.id)}" aria-label="Tip ${esc(w.name)}">${esc(w.name)}</button>`).join("")}</div></section>`;
+}
+function renderTipSheet() {
+  const T = S.tip, w = T && tippable().find(x => x.id === T.wid);
+  if (!w) { S.tip = null; $("#layer").innerHTML = ""; return; }
+  $("#layer").innerHTML = `<div class="sheet" id="tipSheet"><div class="p" role="dialog" aria-modal="true" aria-labelledby="tipt"><h2 id="tipt">Tip ${esc(w.name)}</h2>
+    <p class="note" style="margin:6px 0 0">Goes straight to ${esc(w.name)}'s UPI ID, <b>${esc(w.upi.trim())}</b>. You check and confirm it in your UPI app.</p>
+    <div class="amts">${TIPS.map(a => `<button type="button" data-tipamt="${a}"${a === T.amt ? ` class="on" aria-pressed="true"` : ` aria-pressed="false"`}>₹${a}</button>`).join("")}</div>
+    <label class="f">Other amount<input type="number" id="tipOther" inputmode="numeric" min="1" max="${TIP_MAX}" step="1" placeholder="₹" value="${T.amt && !TIPS.includes(T.amt) ? T.amt : ""}"></label>
+    <div class="tipgo" id="tipGo"></div>
+    <button class="btn" id="tipClose" type="button" style="width:100%;margin-top:12px">Close</button></div></div>`;
+  renderTipGo();
+}
+// The pay buttons and QR for the amount picked. Redrawn on their own so typing an amount keeps the keyboard up.
+function renderTipGo() {
+  const T = S.tip, w = T && tippable().find(x => x.id === T.wid), box = $("#tipGo"); if (!w || !box) return;
+  const amt = Math.round(Number(T.amt) || 0);
+  if (!(amt >= 1 && amt <= TIP_MAX)) { T.link = ""; box.innerHTML = `<p class="note">${amt > TIP_MAX ? `Tips go up to ₹${TIP_MAX}.` : "Pick an amount."}</p>`; return; }
+  const q = tipQuery(w, amt), ua = navigator.userAgent || "", ios = /iPhone|iPad|iPod/.test(ua), android = /Android/.test(ua);
+  const go = ios ? `<p class="note" style="text-align:center">Pay ₹${amt} with</p><div class="apps">
+      <a class="btn green" href="gpay://upi/pay?${q}">GPay</a><a class="btn green" href="phonepe://pay?${q}">PhonePe</a><a class="btn green" href="paytmmp://pay?${q}">Paytm</a></div>`
+    : `<a class="cta center gold" href="upi://pay?${q}" style="text-decoration:none">Pay ₹${amt} by UPI</a>`;
+  box.innerHTML = go + `<details${ios || android ? "" : " open"}><summary>Show QR code</summary><div class="qr" id="tipQr">Drawing…</div><p class="note" style="margin-top:6px;text-align:center">Scan with any UPI app to pay ${esc(w.name)} ₹${amt}.</p></details>`;
+  T.link = "upi://pay?" + q; drawTipQr(T.link);
+}
+let qrLib = null;
+const loadQr = () => qrLib || (qrLib = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "qr.js"; s.onload = () => res(window.qrcode); s.onerror = () => { qrLib = null; rej(new Error("qr.js")); }; document.head.appendChild(s); }));
+async function drawTipQr(text) {
+  try { const qrcode = await loadQr(), qr = qrcode(0, "M"); qr.addData(text); qr.make();
+    if (S.tip && S.tip.link === text && $("#tipQr")) $("#tipQr").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }
+  catch (e) { console.error(e); if ($("#tipQr")) $("#tipQr").textContent = "Couldn't draw the QR code. Use the pay button instead."; }
+}
+
 function renderShareSheet() {
   const sh = S.sharing; if (!sh) { $("#layer").innerHTML = ""; return; }
   const it = menuItem(sh.dish) || { name: "drink" }, need = sh.of - 1;
@@ -515,7 +565,7 @@ function renderOrder() {
   v.innerHTML = hero(open ? "What's on the menu" : "Your order") + dayChips() + sentBox + `<div class="list">${list}
     ${open ? `<label class="f">Note for the cook<input type="text" id="note" value="${esc(S.note)}" placeholder="Less spicy, no onion…" maxlength="120"></label>` : S.note ? `<p class="note">Your note: ${esc(S.note)}</p>` : ""}
     ${hasCurrent(mine) && open ? `<button class="btn danger" id="cancel" type="button">Cancel my ${sentMine.length ? "new items" : "order"}</button>` : ""}
-    ${pay}</div>`;
+    ${pay}</div>` + tipCard();
   if (!open) act.innerHTML = mine ? `<button class="cta center" disabled>Your order: ${count} ${count === 1 ? "item" : "items"}</button>` : `<button class="cta center" disabled>Orders are closed for this day</button>`;
   else if (!S.me) act.innerHTML = `<button class="cta center gold" id="pickMe">Pick your name to order</button>`;
   else act.innerHTML = `<div class="asme"><span>Ordering as <b>${esc(personName(S.me))}</b></span><button type="button" id="switchMe">Not you?</button></div>
@@ -563,7 +613,7 @@ function renderSetup() {
     <section class="sec"><h2>People</h2><p class="note" style="margin:4px 0 10px">One list for the whole club, shared with Shuttle Split. Names are added and removed in <a href="https://3apes.club/admin/">Admin</a>.</p><div class="card">${people().map(p => `<div class="row"><span class="av">${esc(p.name.charAt(0).toUpperCase())}</span><span class="grow"><span style="font-weight:500">${esc(p.name)}${p.id === S.me ? " (you)" : ""}</span></span></div>`).join("") || `<p class="note" style="padding:14px 16px">No one yet.</p>`}</div>
 </section>
     <section class="sec"><h2>Waiters</h2><p class="note" style="margin:4px 0 10px">KOTs go to the waiter you pick on the Orders tab. Waiters are added and changed in <a href="https://3apes.club/admin/">Admin</a>.</p>
-      ${waiters().length ? `<div class="card">${waiters().map(w => `<div class="row"><span class="av">${esc(w.name.charAt(0).toUpperCase())}</span><span class="grow"><span style="font-weight:500">${esc(w.name)}</span><small>+${esc(waPhone(w.phone))}</small></span></div>`).join("")}</div>` : `<div class="empty">No waiters yet.</div>`}</section>
+      ${waiters().length ? `<div class="card">${waiters().map(w => `<div class="row"><span class="av">${esc(w.name.charAt(0).toUpperCase())}</span><span class="grow"><span style="font-weight:500">${esc(w.name)}</span><small>+${esc(waPhone(w.phone))}${validUpi(w.upi) ? ` · UPI ${esc(w.upi.trim())}` : ""}</small></span></div>`).join("")}</div>` : `<div class="empty">No waiters yet.</div>`}</section>
     <section class="sec"><h2>History</h2><p class="note" style="margin:4px 0 10px">Every change made in the club's apps, newest first. Nothing here can be edited or deleted.</p>
       <label class="f">Who is using this phone?<select id="who"><option value="">Not set</option>${people().map(p => `<option value="${esc(p.id)}"${p.id === S.me ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
       ${historyHtml()}</section>
@@ -598,6 +648,9 @@ document.addEventListener("click", async e => {
   if (d.shof) { S.sharing.of = Number(d.shof); S.sharing.with = S.sharing.with.slice(0, S.sharing.of - 1); renderShareSheet(); return; }
   if (d.shwith) { const w = S.sharing.with, need = S.sharing.of - 1; if (w.includes(d.shwith)) w.splice(w.indexOf(d.shwith), 1); else { if (w.length >= need) w.shift(); w.push(d.shwith); } renderShareSheet(); return; }
   if (d.unshare) { const g = sharesOf(myOrder()).find(x => x.gid === d.unshare); if (g && window.confirm(`Stop sharing this ${(menuItem(g.dish) || {}).name || "cup"}? It comes off everyone's order.`)) { await dropShare(g); toast("Removed"); } return; }
+  if (d.tip) { S.tip = { wid: d.tip, amt: Number(store.get("canteen.tip")) || 50 }; renderTipSheet(); return; }
+  if (d.tipamt) { S.tip.amt = Number(d.tipamt); store.set("canteen.tip", d.tipamt); document.querySelectorAll("[data-tipamt]").forEach(b => { const on = b === t; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); $("#tipOther").value = ""; renderTipGo(); return; }
+  if (t.id === "tipClose") { S.tip = null; renderTipSheet(); return; }
   if (d.reopen) { const n = Number(d.reopen); if (window.confirm(`Reopen KOT #${n}? Its items become editable again and go out with the next KOT.`)) { await reopenKot(n); toast(`KOT #${n} reopened`); } return; }
   if (d.paid) { const o = S.orders.find(x => x.id === d.paid); audit(o.paid ? "order.unpaid" : "order.paid", `Marked ${personName(o.id)} ${o.paid ? "not paid" : "paid"} for ${nice(S.date)}`, { date: S.date, person: o.id, amount: orderTotal(o), paid: !o.paid }); db.doc(`days/${S.date}/orders/${o.id}`).update({ paid: !o.paid }); return; }
   if (d.del) { S.menu.items.splice(Number(d.del), 1); render(); return; }
@@ -660,6 +713,7 @@ document.addEventListener("click", async e => {
 });
 function confirmRm(id) { return window.confirm(`Remove ${personName(id)}? Their past orders stay.`); }
 document.addEventListener("change", e => { if (e.target.dataset && e.target.dataset.snap) { const f = e.target.files && e.target.files[0]; savePhoto(e.target.dataset.snap, f); e.target.value = ""; } });
+document.addEventListener("input", e => { if (e.target.id === "tipOther" && S.tip) { S.tip.amt = Number(e.target.value) || 0; document.querySelectorAll("[data-tipamt]").forEach(b => { b.classList.remove("on"); b.setAttribute("aria-pressed", "false"); }); renderTipGo(); } });
 document.addEventListener("change", e => { if (e.target.id === "waiter") store.set("canteen.waiter", e.target.value); });
 document.addEventListener("change", e => { if (e.target.id === "who") { e.target.blur(); if (e.target.value) setMe(e.target.value); else { S.me = null; store.set("tiffin.me", ""); APES_ME.set(""); render(); } } });
 document.addEventListener("input", e => {

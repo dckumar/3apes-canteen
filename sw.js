@@ -1,7 +1,7 @@
 // Keeps the app shell on the phone so it opens at the court even with a weak signal.
 const CACHE = "canteen-v23";
 const SHELL = ["./", "index.html", "db.js", "config.js", "manifest.webmanifest",
-  "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/splash.png"];
+  "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/splash.png", "qr.js"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
