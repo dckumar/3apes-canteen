@@ -1,5 +1,5 @@
 // Keeps the app shell on the phone so it opens at the court even with a weak signal.
-const CACHE = "canteen-v22";
+const CACHE = "canteen-v23";
 const SHELL = ["./", "index.html", "db.js", "config.js", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/splash.png"];
 
@@ -14,6 +14,9 @@ self.addEventListener("fetch", e => {
     // Network first, so updates show up; fall back to the saved copy when offline.
     e.respondWith(fetch(req).then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); return res; })
       .catch(() => caches.match(req).then(r => r || caches.match("index.html"))));
+  } else if (url.hostname === "3apes.club" && url.pathname === "/gate.js") {
+    // The club sign-in screen: network first, saved copy when offline.
+    e.respondWith(fetch(req).then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); return res; }).catch(() => caches.match(req)));
   } else if (url.hostname === "www.gstatic.com" || url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
     // Firebase library and fonts: versioned, so the saved copy is fine.
     e.respondWith(caches.match(req).then(r => r || fetch(req).then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); return res; })));
