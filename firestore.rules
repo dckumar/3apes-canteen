@@ -1,8 +1,9 @@
 rules_version = '2';
 // One database for every 3apes.club app. Only approved club players get in: they sign in with
 // Google or an emailed link (3apes.club/gate.js), and their email must be on the admin's list,
-// access/{email} = { pid, name, admin?, off? }. Setup (players, sign-in emails, waiters, menu,
-// photos, box price, currency) can only be changed by an admin.
+// access/{email} = { pid, name, admin?, off? }. The lock is a switch the admin flips in Admin:
+// club/lock = { on }. While it is off (or missing), the apps stay open as before. Setup (players,
+// sign-in emails, the lock, waiters, menu, photos, box price, currency) can only be changed by an admin.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null && request.auth.token.email is string; }
@@ -13,7 +14,10 @@ service cloud.firestore {
     // The original admin password login (by its user ID), admin@3apes.club if one is ever made, or a player flagged admin on the list.
     function isAdmin() { return request.auth != null && (request.auth.uid == 'tW5ulAmhJSXZt63CGYc5S1B2z8n2'
       || request.auth.token.get('email', '') == 'admin@3apes.club' || (onList() && myAccess().get('admin', false) == true)); }
-    function player() { return onList() || isAdmin(); }
+    function lockOn() { return exists(/databases/$(database)/documents/club/lock)
+      && get(/databases/$(database)/documents/club/lock).data.get('on', false) == true; }
+    // May use the club apps: anyone while the lock is off, otherwise only players on the list.
+    function player() { return !lockOn() || onList() || isAdmin(); }
 
     // Who may sign in. A player can read only their own entry; only an admin can see or change the list.
     match /access/{email} {
@@ -32,7 +36,9 @@ service cloud.firestore {
       allow create, update: if player() && request.resource.data.amount is number && request.resource.data.amount > 0; }
 
     // Shared player list for every 3apes.club app
-    match /club/{id} { allow read: if player(); allow write: if id == "roster" && isAdmin(); }
+    // club/lock is readable by everyone so the sign-in screen knows whether to show.
+    match /club/{id} { allow read: if id == "lock" || player();
+      allow write: if (id == "roster" && isAdmin()) || (id == "lock" && isAdmin() && request.resource.data.on is bool); }
 
     // Audit log for every app: add-only, never edited or deleted
     match /audit/{id} { allow read: if player(); allow update, delete: if false;

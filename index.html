@@ -277,7 +277,7 @@ const SEED = {
 };
 
 // ---------- state ----------
-const S = { tab: "order", date: today, settings: null, roster: null, pics: {}, audit: null, auditErr: "", showAudit: 30, day: null, orders: [], me: APES_ME.get(), draft: {}, note: "", dirty: false, menu: null, pending: false };
+const S = { tab: "order", date: today, settings: null, roster: null, pics: {}, audit: null, auditErr: "", showAudit: 30, day: null, orders: [], me: APES_ME.get() || store.get("tiffin.me"), draft: {}, note: "", dirty: false, menu: null, pending: false };
 let db, unsubDay = () => {}, unsubOrders = () => {};
 const cur = () => (S.settings && S.settings.cur) || "₹";
 const money = n => cur() + Number(n || 0).toLocaleString("en-IN");
